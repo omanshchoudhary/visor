@@ -315,12 +315,20 @@ export async function listInvites(
     });
 }
 
-export function revokeInvite(
-    _actorUserId: string,
-    _organizationId: string,
-    _inviteId: string,
+export async function revokeInvite(
+    actorUserId: string,
+    organizationId: string,
+    inviteId: string,
 ): Promise<void> {
-    throw new HttpError(501, "Not implemented");
+    await requireMembership(actorUserId, organizationId, "ADMIN");
+
+    const result = await prisma.invite.deleteMany({
+        where: { id: inviteId, organizationId, acceptedAt: null },
+    });
+
+    if (result.count !== 1) {
+        throw new HttpError(404, "Invite not found");
+    }
 }
 
 export function acceptInvite(_actorUserId: string, _token: string): Promise<OrganizationSummary> {

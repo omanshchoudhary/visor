@@ -236,3 +236,56 @@ describe("GET /api/orgs/:organizationId/invites", () => {
         expect((await list(stranger, organizationId)).status).toBe(404);
     });
 });
+
+describe("DELETE /api/orgs/:organizationId/invites/:inviteId", () => {
+    beforeEach(async () => {
+        await resetDatabase();
+        sendMailMock.mockReset();
+        sendMailMock.mockResolvedValue(undefined);
+    });
+
+    function revoke(account: Account, organizationId: string, inviteId: string) {
+        return request(app)
+            .delete(`/api/orgs/${organizationId}/invites/${inviteId}`)
+            .set("Authorization", `Bearer ${account.token}`);
+    }
+
+    it("refuses to revoke an accepted invite", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const created = await invite(owner, organizationId, "bob@example.com");
+        const inviteId = (created.body as { id: string }).id;
+        await prisma.invite.update({ where: { id: inviteId }, data: { acceptedAt: new Date() } });
+
+        const response = await revoke(owner, organizationId, inviteId);
+
+        expect(response.status).toBe(404);
+        expect(await prisma.invite.count()).toBe(1);
+    });
+
+    it("returns 403 when a member tries to revoke", async () => {
+        const owner = await signUp("owner@example.com");
+        const member = await signUp("member@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await addMember(member, organizationId, "MEMBER");
+        const created = await invite(owner, organizationId, "bob@example.com");
+
+        const response = await revoke(member, organizationId, (created.body as { id: string }).id);
+
+        expect(response.status).toBe(403);
+        expect(await prisma.invite.count()).toBe(1);
+    });
+
+    it("returns 404 for an unknown invite", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+
+        const response = await revoke(
+            owner,
+            organizationId,
+            "00000000-0000-0000-0000-000000000000",
+        );
+
+        expect(response.status).toBe(404);
+    });
+});

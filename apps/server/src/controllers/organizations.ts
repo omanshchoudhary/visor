@@ -13,6 +13,10 @@ type MemberParams = OrganizationParams & {
     memberUserId: string;
 };
 
+type InviteParams = OrganizationParams & {
+    inviteId: string;
+};
+
 const createOrganizationSchema = z.object({
     name: z.string().min(1),
 });
@@ -110,8 +114,13 @@ export const listInvites: RequestHandler<OrganizationParams> = async (req, res) 
     res.status(200).json(invites);
 };
 
-export const revokeInvite: RequestHandler = (_req, _res) => {
-    throw new HttpError(501, "Not implemented");
+export const revokeInvite: RequestHandler<InviteParams> = async (req, res) => {
+    await organizations.revokeInvite(
+        authenticatedUserId(req),
+        req.params.organizationId,
+        req.params.inviteId,
+    );
+    res.status(204).send();
 };
 
 export const acceptInvite: RequestHandler = (_req, _res) => {

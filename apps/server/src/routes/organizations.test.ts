@@ -184,6 +184,53 @@ describe("organization routes", () => {
         expect(invites[0]).not.toHaveProperty("tokenHash");
     });
 
+    it("lets an admin revoke a pending invite", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const invite = await prisma.invite.create({
+            data: {
+                organizationId,
+                email: "invitee@example.com",
+                role: "MEMBER",
+                tokenHash: "invite-token-hash",
+                invitedById: owner.userId,
+                expiresAt: new Date(Date.now() + 60_000),
+            },
+        });
+
+        const response = await request(app)
+            .delete(`/api/orgs/${organizationId}/invites/${invite.id}`)
+            .set("Authorization", `Bearer ${owner.token}`);
+
+        expect(response.status).toBe(204);
+        expect(await prisma.invite.findUnique({ where: { id: invite.id } })).toBeNull();
+    });
+
+    it("returns 404 when an admin tries to revoke an invite from another organization", async () => {
+        const owner = await signUp("owner@example.com");
+        const otherOwner = await signUp("other-owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const otherOrganizationId = await createOrganization(otherOwner, "Initech");
+        const invite = await prisma.invite.create({
+            data: {
+                organizationId: otherOrganizationId,
+                email: "invitee@example.com",
+                role: "MEMBER",
+                tokenHash: "invite-token-hash",
+                invitedById: otherOwner.userId,
+                expiresAt: new Date(Date.now() + 60_000),
+            },
+        });
+
+        const response = await request(app)
+            .delete(`/api/orgs/${organizationId}/invites/${invite.id}`)
+            .set("Authorization", `Bearer ${owner.token}`);
+
+        expect(response.status).toBe(404);
+        expect(response.body).toEqual({ error: "Invite not found" });
+        expect(await prisma.invite.findUnique({ where: { id: invite.id } })).not.toBeNull();
+    });
+
     it("lets a member read the organization", async () => {
         const owner = await signUp("owner@example.com");
         const member = await signUp("member@example.com");
