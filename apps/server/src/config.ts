@@ -8,6 +8,8 @@ const schema = z.object({
     APP_URL: z.url().default("http://localhost:5173"),
     INGEST_EVENTS_PER_SECOND: z.coerce.number().int().positive().default(500),
     INGEST_BURST: z.coerce.number().int().positive().default(2000),
+    ROLLUP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+    ROLLUP_LAG_MINUTES: z.coerce.number().int().positive().default(3),
 });
 
 const parsed = schema.safeParse(process.env);
