@@ -10,6 +10,10 @@ const schema = z.object({
     INGEST_BURST: z.coerce.number().int().positive().default(2000),
     ROLLUP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
     ROLLUP_LAG_MINUTES: z.coerce.number().int().positive().default(3),
+    ROLLUP_HOUR_INTERVAL_MS: z.coerce.number().int().positive().default(300_000),
+    ROLLUP_LAG_HOURS: z.coerce.number().int().positive().default(2),
+    ROLLUP_DAY_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
+    ROLLUP_LAG_DAYS: z.coerce.number().int().positive().default(2),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -1,10 +1,12 @@
 import { logger } from "../logger.ts";
-import { floorToMinute, rollupMinute } from "./rollup.ts";
-
-export type SchedulerOptions = {
-    intervalMs: number; // how often a tick fires
-    lagMinutes: number; // how many closed minutes each tick recomputes
-};
+import {
+    floorToDay,
+    floorToHour,
+    floorToMinute,
+    rollupDay,
+    rollupHour,
+    rollupMinute,
+} from "./rollup.ts";
 
 export type Scheduler = {
     tick: (now?: Date) => Promise<number>;
@@ -13,6 +15,8 @@ export type Scheduler = {
 };
 
 const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
 
 // The closed minutes behind now, oldest first, so the open one is left to finish.
 export function minutesToRoll(now: Date, lagMinutes: number): Date[] {
@@ -26,7 +30,36 @@ export function minutesToRoll(now: Date, lagMinutes: number): Date[] {
     return minutes;
 }
 
-export function createScheduler(options: SchedulerOptions): Scheduler {
+export function hoursToRoll(now: Date, lagHours: number): Date[] {
+    const current = floorToHour(now).getTime();
+    const hours: Date[] = [];
+
+    for (let back = lagHours; back >= 1; back -= 1) {
+        hours.push(new Date(current - back * HOUR_MS));
+    }
+
+    return hours;
+}
+
+export function daysToRoll(now: Date, lagDays: number): Date[] {
+    const current = floorToDay(now).getTime();
+    const days: Date[] = [];
+
+    for (let back = lagDays; back >= 1; back -= 1) {
+        days.push(new Date(current - back * DAY_MS));
+    }
+
+    return days;
+}
+
+type BucketSchedulerOptions = {
+    intervalMs: number;
+    lag: number;
+    bucketsToRoll: (now: Date, lag: number) => Date[];
+    rollBucket: (bucket: Date) => Promise<number>;
+};
+
+function createBucketScheduler(options: BucketSchedulerOptions): Scheduler {
     let timer: ReturnType<typeof setInterval> | undefined;
     // held while a tick is running, so the next one joins it instead of overlapping
     let inFlight: Promise<number> | undefined;
@@ -34,14 +67,14 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     async function roll(now: Date): Promise<number> {
         let rows = 0;
 
-        for (const minute of minutesToRoll(now, options.lagMinutes)) {
-            rows += await rollupMinute(minute);
+        for (const bucket of options.bucketsToRoll(now, options.lag)) {
+            rows += await options.rollBucket(bucket);
         }
 
         return rows;
     }
 
-    // Rolls every closed minute in the window and answers with the rows written.
+    // Rolls every closed bucket in the window and answers with the rows written.
     function tick(now = new Date()): Promise<number> {
         inFlight ??= roll(now).finally(() => {
             inFlight = undefined;
@@ -68,4 +101,46 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     }
 
     return { tick, start, stop };
+}
+
+export type SchedulerOptions = {
+    intervalMs: number; // how often a tick fires
+    lagMinutes: number; // how many closed minutes each tick recomputes
+};
+
+export function createScheduler(options: SchedulerOptions): Scheduler {
+    return createBucketScheduler({
+        intervalMs: options.intervalMs,
+        lag: options.lagMinutes,
+        bucketsToRoll: minutesToRoll,
+        rollBucket: rollupMinute,
+    });
+}
+
+export type HourSchedulerOptions = {
+    intervalMs: number;
+    lagHours: number;
+};
+
+export function createHourScheduler(options: HourSchedulerOptions): Scheduler {
+    return createBucketScheduler({
+        intervalMs: options.intervalMs,
+        lag: options.lagHours,
+        bucketsToRoll: hoursToRoll,
+        rollBucket: rollupHour,
+    });
+}
+
+export type DaySchedulerOptions = {
+    intervalMs: number;
+    lagDays: number;
+};
+
+export function createDayScheduler(options: DaySchedulerOptions): Scheduler {
+    return createBucketScheduler({
+        intervalMs: options.intervalMs,
+        lag: options.lagDays,
+        bucketsToRoll: daysToRoll,
+        rollBucket: rollupDay,
+    });
 }
