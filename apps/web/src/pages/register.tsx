@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
 import { Wordmark } from "@visorhq/ui";
 
@@ -12,7 +12,12 @@ const field =
 
 export function Register() {
     const { user, login } = useAuth();
+    const location = useLocation();
     const navigate = useNavigate();
+    const state = location.state as {
+        from?: { pathname?: string; search?: string };
+    } | null;
+    const from = `${state?.from?.pathname ?? "/"}${state?.from?.search ?? ""}`;
 
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
@@ -21,7 +26,7 @@ export function Register() {
     const [submitting, setSubmitting] = useState(false);
 
     if (user !== null) {
-        return <Navigate to="/" replace />;
+        return <Navigate to={from} replace />;
     }
 
     async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -32,7 +37,7 @@ export function Register() {
         try {
             await api.post("/auth/register", { email, name, password });
             await login(email, password);
-            await navigate("/", { replace: true });
+            await navigate(from, { replace: true });
         } catch (caught) {
             setError(caught instanceof ApiError ? caught.message : "Something went wrong");
             setSubmitting(false);
@@ -106,7 +111,11 @@ export function Register() {
                 </form>
                 <p className="text-[13px] text-fg-2">
                     Already have one?{" "}
-                    <Link to="/login" className="text-fg underline underline-offset-4">
+                    <Link
+                        to="/login"
+                        state={{ from: state?.from }}
+                        className="text-fg underline underline-offset-4"
+                    >
                         Sign in
                     </Link>
                 </p>

@@ -20,8 +20,10 @@ export function Login() {
     const [error, setError] = useState<string | undefined>(undefined);
     const [submitting, setSubmitting] = useState(false);
 
-    const state = location.state as { from?: { pathname?: string } } | null;
-    const from = state?.from?.pathname ?? "/";
+    const state = location.state as {
+        from?: { pathname?: string; search?: string };
+    } | null;
+    const from = `${state?.from?.pathname ?? "/"}${state?.from?.search ?? ""}`;
 
     if (user !== null) {
         return <Navigate to={from} replace />;
@@ -92,7 +94,11 @@ export function Login() {
                 </form>
                 <p className="text-[13px] text-fg-2">
                     No account yet?{" "}
-                    <Link to="/register" className="text-fg underline underline-offset-4">
+                    <Link
+                        to="/register"
+                        state={{ from: state?.from }}
+                        className="text-fg underline underline-offset-4"
+                    >
                         Create one
                     </Link>
                 </p>
