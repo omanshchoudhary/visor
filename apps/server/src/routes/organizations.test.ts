@@ -136,6 +136,54 @@ describe("organization routes", () => {
         expect(response.body).toEqual({ error: "Forbidden" });
     });
 
+    it("returns 403 when a member tries to list invites", async () => {
+        const owner = await signUp("owner@example.com");
+        const member = await signUp("member@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await addMember(member, organizationId, "MEMBER");
+
+        const response = await request(app)
+            .get(`/api/orgs/${organizationId}/invites`)
+            .set("Authorization", `Bearer ${member.token}`);
+
+        expect(response.status).toBe(403);
+        expect(response.body).toEqual({ error: "Forbidden" });
+    });
+
+    it("lists organization invites without exposing their token hashes", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await prisma.invite.create({
+            data: {
+                organizationId,
+                email: "invitee@example.com",
+                role: "MEMBER",
+                tokenHash: "invite-token-hash",
+                invitedById: owner.userId,
+                expiresAt: new Date(Date.now() + 60_000),
+            },
+        });
+
+        const response = await request(app)
+            .get(`/api/orgs/${organizationId}/invites`)
+            .set("Authorization", `Bearer ${owner.token}`);
+        const invites = response.body as {
+            email: string;
+            role: string;
+            acceptedAt: string | null;
+            tokenHash?: string;
+        }[];
+
+        expect(response.status).toBe(200);
+        expect(invites).toHaveLength(1);
+        expect(invites[0]).toMatchObject({
+            email: "invitee@example.com",
+            role: "MEMBER",
+            acceptedAt: null,
+        });
+        expect(invites[0]).not.toHaveProperty("tokenHash");
+    });
+
     it("lets a member read the organization", async () => {
         const owner = await signUp("owner@example.com");
         const member = await signUp("member@example.com");

@@ -148,3 +148,91 @@ describe("POST /api/orgs/:organizationId/invites", () => {
         expect(sendMailMock).not.toHaveBeenCalled();
     });
 });
+
+describe("GET /api/orgs/:organizationId/invites", () => {
+    beforeEach(async () => {
+        await resetDatabase();
+        sendMailMock.mockReset();
+        sendMailMock.mockResolvedValue(undefined);
+    });
+
+    function list(account: Account, organizationId: string) {
+        return request(app)
+            .get(`/api/orgs/${organizationId}/invites`)
+            .set("Authorization", `Bearer ${account.token}`);
+    }
+
+    it("lists pending invites newest first without the token hash", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await invite(owner, organizationId, "first@example.com");
+        await invite(owner, organizationId, "second@example.com", "VIEWER");
+
+        const response = await list(owner, organizationId);
+        const body = response.body as Record<string, unknown>[];
+
+        expect(response.status).toBe(200);
+        expect(body.map((row) => row.email)).toEqual(["second@example.com", "first@example.com"]);
+        expect(body[0]).toEqual({
+            id: expect.any(String) as string,
+            email: "second@example.com",
+            role: "VIEWER",
+            expiresAt: expect.any(String) as string,
+            acceptedAt: null,
+            createdAt: expect.any(String) as string,
+        });
+    });
+
+    it("leaves out accepted invites", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const accepted = await invite(owner, organizationId, "joined@example.com");
+        await invite(owner, organizationId, "pending@example.com");
+        await prisma.invite.update({
+            where: { id: (accepted.body as { id: string }).id },
+            data: { acceptedAt: new Date() },
+        });
+
+        const response = await list(owner, organizationId);
+
+        expect((response.body as { email: string }[]).map((row) => row.email)).toEqual([
+            "pending@example.com",
+        ]);
+    });
+
+    it("keeps expired invites so they can be sent again", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await invite(owner, organizationId, "late@example.com");
+        await prisma.invite.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+
+        const response = await list(owner, organizationId);
+
+        expect(response.body).toHaveLength(1);
+    });
+
+    it("only lists invites of this organization", async () => {
+        const owner = await signUp("owner@example.com");
+        const acme = await createOrganization(owner, "Acme");
+        const globex = await createOrganization(owner, "Globex");
+        await invite(owner, acme, "acme@example.com");
+        await invite(owner, globex, "globex@example.com");
+
+        const response = await list(owner, acme);
+
+        expect((response.body as { email: string }[]).map((row) => row.email)).toEqual([
+            "acme@example.com",
+        ]);
+    });
+
+    it("returns 403 for a member and 404 for a stranger", async () => {
+        const owner = await signUp("owner@example.com");
+        const member = await signUp("member@example.com");
+        const stranger = await signUp("stranger@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await addMember(member, organizationId, "MEMBER");
+
+        expect((await list(member, organizationId)).status).toBe(403);
+        expect((await list(stranger, organizationId)).status).toBe(404);
+    });
+});

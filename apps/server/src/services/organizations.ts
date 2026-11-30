@@ -9,6 +9,15 @@ import { inSerializableTransaction } from "./transactions.ts";
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+const inviteSelect = {
+    id: true,
+    email: true,
+    role: true,
+    expiresAt: true,
+    acceptedAt: true,
+    createdAt: true,
+} as const;
+
 export type OrganizationSummary = {
     id: string;
     name: string;
@@ -268,15 +277,7 @@ export async function createInvite(
                 expiresAt: new Date(Date.now() + INVITE_TTL_MS),
             },
             // never return tokenHash
-            select: {
-                id: true,
-                email: true,
-                role: true,
-                expiresAt: true,
-                acceptedAt: true,
-                createdAt: true,
-                organization: { select: { name: true } },
-            },
+            select: { ...inviteSelect, organization: { select: { name: true } } },
         }),
     ]);
 
@@ -301,11 +302,17 @@ export async function createInvite(
     return invite;
 }
 
-export function listInvites(
-    _actorUserId: string,
-    _organizationId: string,
+export async function listInvites(
+    actorUserId: string,
+    organizationId: string,
 ): Promise<OrganizationInvite[]> {
-    throw new HttpError(501, "Not implemented");
+    await requireMembership(actorUserId, organizationId, "ADMIN");
+
+    return prisma.invite.findMany({
+        where: { organizationId, acceptedAt: null },
+        select: inviteSelect,
+        orderBy: { createdAt: "desc" },
+    });
 }
 
 export function revokeInvite(

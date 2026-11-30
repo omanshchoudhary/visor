@@ -102,8 +102,12 @@ export const createInvite: RequestHandler<OrganizationParams> = async (req, res)
     res.status(201).json(invite);
 };
 
-export const listInvites: RequestHandler = (_req, _res) => {
-    throw new HttpError(501, "Not implemented");
+export const listInvites: RequestHandler<OrganizationParams> = async (req, res) => {
+    const invites = await organizations.listInvites(
+        authenticatedUserId(req),
+        req.params.organizationId,
+    );
+    res.status(200).json(invites);
 };
 
 export const revokeInvite: RequestHandler = (_req, _res) => {
