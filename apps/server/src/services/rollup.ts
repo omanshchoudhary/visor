@@ -161,3 +161,133 @@ export async function rollupMinute(minute: Date): Promise<number> {
 
     return rows.length;
 }
+
+export function floorToHour(at: Date): Date {
+    const hour = new Date(at);
+    hour.setUTCMinutes(0, 0, 0);
+    return hour;
+}
+
+export function floorToDay(at: Date): Date {
+    const day = new Date(at);
+    day.setUTCHours(0, 0, 0, 0);
+    return day;
+}
+
+type Metrics = {
+    requests: number;
+    clientErrors: number;
+    serverErrors: number;
+    durationSumUs: bigint;
+    durationMaxUs: number;
+    latency: number[];
+};
+
+function emptyMetrics(): Metrics {
+    return {
+        requests: 0,
+        clientErrors: 0,
+        serverErrors: 0,
+        durationSumUs: 0n,
+        durationMaxUs: 0,
+        latency: new Array<number>(BAND_COUNT).fill(0),
+    };
+}
+
+// folds one bucket into another, histograms merge band by band so percentiles stay honest
+function addMetrics(target: Metrics, source: Metrics): void {
+    target.requests += source.requests;
+    target.clientErrors += source.clientErrors;
+    target.serverErrors += source.serverErrors;
+    target.durationSumUs += source.durationSumUs;
+    target.durationMaxUs = Math.max(target.durationMaxUs, source.durationMaxUs);
+    target.latency = mergeLatency([target.latency, source.latency]);
+}
+
+export type RouteHourRow = Metrics & {
+    projectId: string;
+    route: string;
+    method: string;
+    hour: Date;
+};
+
+// Recomputes the hour from its minute rows, so running it again lands on the same rows.
+export async function rollupHour(hour: Date): Promise<number> {
+    const from = floorToHour(hour);
+    const to = new Date(from.getTime() + 3_600_000);
+
+    const minutes = await prisma.routeMinute.findMany({
+        where: { minute: { gte: from, lt: to } },
+    });
+
+    const rows = new Map<string, RouteHourRow>();
+
+    for (const minute of minutes) {
+        const key = `${minute.projectId} ${minute.method} ${minute.route}`;
+        let row = rows.get(key);
+
+        if (row === undefined) {
+            row = {
+                projectId: minute.projectId,
+                route: minute.route,
+                method: minute.method,
+                hour: from,
+                ...emptyMetrics(),
+            };
+            rows.set(key, row);
+        }
+
+        addMetrics(row, minute);
+    }
+
+    await prisma.$transaction([
+        prisma.routeHour.deleteMany({ where: { hour: from } }),
+        prisma.routeHour.createMany({ data: [...rows.values()] }),
+    ]);
+
+    return rows.size;
+}
+
+export type RouteDayRow = Metrics & {
+    projectId: string;
+    route: string;
+    method: string;
+    day: Date;
+};
+
+// Recomputes the day from its hour rows, same shape one level up.
+export async function rollupDay(day: Date): Promise<number> {
+    const from = floorToDay(day);
+    const to = new Date(from.getTime() + 86_400_000);
+
+    const hours = await prisma.routeHour.findMany({
+        where: { hour: { gte: from, lt: to } },
+    });
+
+    const rows = new Map<string, RouteDayRow>();
+
+    for (const hour of hours) {
+        const key = `${hour.projectId} ${hour.method} ${hour.route}`;
+        let row = rows.get(key);
+
+        if (row === undefined) {
+            row = {
+                projectId: hour.projectId,
+                route: hour.route,
+                method: hour.method,
+                day: from,
+                ...emptyMetrics(),
+            };
+            rows.set(key, row);
+        }
+
+        addMetrics(row, hour);
+    }
+
+    await prisma.$transaction([
+        prisma.routeDay.deleteMany({ where: { day: from } }),
+        prisma.routeDay.createMany({ data: [...rows.values()] }),
+    ]);
+
+    return rows.size;
+}

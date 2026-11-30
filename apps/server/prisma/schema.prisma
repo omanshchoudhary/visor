@@ -62,14 +62,16 @@ model Invite {
 }
 
 model Project {
-  id             String   @id @default(uuid())
+  id             String        @id @default(uuid())
   name           String
   organizationId String
   apiKeys        ApiKey[]
   events         Event[]
   routeMinutes   RouteMinute[]
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  routeHours     RouteHour[]
+  routeDays      RouteDay[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -134,10 +136,10 @@ model Event {
 }
 
 model RouteMinute {
-  projectId  String
-  route      String
-  method     String
-  minute     DateTime @db.Timestamptz(3)
+  projectId String
+  route     String
+  method    String
+  minute    DateTime @db.Timestamptz(3)
 
   requests      Int
   clientErrors  Int
@@ -150,6 +152,44 @@ model RouteMinute {
 
   @@id([projectId, route, method, minute])
   @@index([projectId, minute])
+}
+
+model RouteHour {
+  projectId String
+  route     String
+  method    String
+  hour      DateTime @db.Timestamptz(3)
+
+  requests      Int
+  clientErrors  Int
+  serverErrors  Int
+  durationSumUs BigInt
+  durationMaxUs Int
+  latency       Int[] // counts per band of LATENCY_BANDS, last band is the overflow
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, route, method, hour])
+  @@index([projectId, hour])
+}
+
+model RouteDay {
+  projectId String
+  route     String
+  method    String
+  day       DateTime @db.Timestamptz(3)
+
+  requests      Int
+  clientErrors  Int
+  serverErrors  Int
+  durationSumUs BigInt
+  durationMaxUs Int
+  latency       Int[] // counts per band of LATENCY_BANDS, last band is the overflow
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, route, method, day])
+  @@index([projectId, day])
 }
 
 enum Role {
