@@ -121,6 +121,21 @@ describe("organization routes", () => {
         expect(deleted.status).toBe(403);
     });
 
+    it("returns 403 when a member tries to create an invite", async () => {
+        const owner = await signUp("owner@example.com");
+        const member = await signUp("member@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await addMember(member, organizationId, "MEMBER");
+
+        const response = await request(app)
+            .post(`/api/orgs/${organizationId}/invites`)
+            .set("Authorization", `Bearer ${member.token}`)
+            .send({ email: "invitee@example.com", role: "MEMBER" });
+
+        expect(response.status).toBe(403);
+        expect(response.body).toEqual({ error: "Forbidden" });
+    });
+
     it("lets a member read the organization", async () => {
         const owner = await signUp("owner@example.com");
         const member = await signUp("member@example.com");

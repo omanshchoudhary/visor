@@ -1,8 +1,13 @@
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import type { Role } from "../generated/prisma/client.ts";
+import { config } from "../config.ts";
 import { requireMembership } from "./access.ts";
+import { sendMail } from "./mailer.ts";
+import { hashToken, randomToken } from "./tokens.ts";
 import { inSerializableTransaction } from "./transactions.ts";
+
+const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type OrganizationSummary = {
     id: string;
@@ -225,12 +230,75 @@ export async function removeMember(
     });
 }
 
-export function createInvite(
-    _actorUserId: string,
-    _organizationId: string,
-    _input: CreateInviteInput,
+export async function createInvite(
+    actorUserId: string,
+    organizationId: string,
+    input: CreateInviteInput,
 ): Promise<OrganizationInvite> {
-    throw new HttpError(501, "Not implemented");
+    await requireMembership(actorUserId, organizationId, "ADMIN");
+
+    // same normalisation as register, so lookups match
+    const email = input.email.trim().toLowerCase();
+
+    // only this org, the user can be in others
+    const existingMember = await prisma.membership.findFirst({
+        where: { organizationId, user: { email } },
+        select: { userId: true },
+    });
+
+    if (existingMember !== null) {
+        throw new HttpError(409, "Already a member");
+    }
+
+    // raw token only goes in the mail, db keeps the hash
+    const token = randomToken();
+
+    const [, { organization, ...invite }] = await prisma.$transaction([
+        // re-inviting replaces the pending one, old link stops working
+        prisma.invite.deleteMany({
+            where: { organizationId, email, acceptedAt: null },
+        }),
+        prisma.invite.create({
+            data: {
+                organizationId,
+                email,
+                role: input.role,
+                tokenHash: hashToken(token),
+                invitedById: actorUserId,
+                expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+            },
+            // never return tokenHash
+            select: {
+                id: true,
+                email: true,
+                role: true,
+                expiresAt: true,
+                acceptedAt: true,
+                createdAt: true,
+                organization: { select: { name: true } },
+            },
+        }),
+    ]);
+
+    try {
+        await sendMail({
+            to: email,
+            subject: `You're invited to ${organization.name} on Visor`,
+            text: [
+                `You've been invited to join ${organization.name} on Visor as ${invite.role.toLowerCase()}.`,
+                "",
+                `Accept the invite: ${config.APP_URL}/invites/accept?token=${token}`,
+                "",
+                "The link expires in 7 days. If you weren't expecting this, ignore this email.",
+            ].join("\n"),
+        });
+    } catch (error) {
+        // no mail, no invite, nobody holds a link to it
+        await prisma.invite.delete({ where: { id: invite.id } });
+        throw error;
+    }
+
+    return invite;
 }
 
 export function listInvites(

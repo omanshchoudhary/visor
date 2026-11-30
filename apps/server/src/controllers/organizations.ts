@@ -25,6 +25,11 @@ const updateMemberRoleSchema = z.object({
     role: z.enum(["ADMIN", "MEMBER", "VIEWER"]),
 });
 
+const createInviteSchema = z.object({
+    email: z.email(),
+    role: z.enum(["ADMIN", "MEMBER", "VIEWER"]),
+});
+
 export const createOrganization: RequestHandler = async (req, res) => {
     const body = createOrganizationSchema.parse(req.body);
     const organization = await organizations.createOrganization(authenticatedUserId(req), body);
@@ -87,8 +92,14 @@ export const removeMember: RequestHandler<MemberParams> = async (req, res) => {
     res.status(204).send();
 };
 
-export const createInvite: RequestHandler = (_req, _res) => {
-    throw new HttpError(501, "Not implemented");
+export const createInvite: RequestHandler<OrganizationParams> = async (req, res) => {
+    const body = createInviteSchema.parse(req.body);
+    const invite = await organizations.createInvite(
+        authenticatedUserId(req),
+        req.params.organizationId,
+        body,
+    );
+    res.status(201).json(invite);
 };
 
 export const listInvites: RequestHandler = (_req, _res) => {
