@@ -14,6 +14,11 @@ const schema = z.object({
     ROLLUP_LAG_HOURS: z.coerce.number().int().positive().default(2),
     ROLLUP_DAY_INTERVAL_MS: z.coerce.number().int().positive().default(3_600_000),
     ROLLUP_LAG_DAYS: z.coerce.number().int().positive().default(2),
+    SMTP_HOST: z.string().min(1).default("localhost"),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(1025),
+    SMTP_USER: z.string().min(1).optional(),
+    SMTP_PASS: z.string().min(1).optional(),
+    MAIL_FROM: z.string().min(1).default("Visor <no-reply@visor.localhost>"),
 });
 
 const parsed = schema.safeParse(process.env);

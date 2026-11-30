@@ -37,9 +37,12 @@ services:
       PORT: 3000
       AUTH_SECRET: dev-only-secret-never-use-in-production
       APP_URL: http://localhost:8080
+      SMTP_HOST: mailpit
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     healthcheck:
       test:
         - CMD
