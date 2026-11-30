@@ -1,4 +1,5 @@
 import type { SendBatch } from "./queue.ts";
+import { EVENT_CONTRACT_VERSION, type IngestBatch } from "@visorhq/contract";
 
 export type TransportOptions = {
     url: string; // base url of the visor server
@@ -27,6 +28,8 @@ export function createTransport(options: TransportOptions): SendBatch {
     let failing = false;
 
     return async (events) => {
+        const batch: IngestBatch = { version: EVENT_CONTRACT_VERSION, events };
+
         for (let attempt = 0; ; attempt += 1) {
             let error: Error | undefined;
             let retryable = true;
@@ -38,7 +41,7 @@ export function createTransport(options: TransportOptions): SendBatch {
                         "content-type": "application/json",
                         authorization: `Bearer ${options.key}`,
                     },
-                    body: JSON.stringify({ events }),
+                    body: JSON.stringify(batch),
                     signal: AbortSignal.timeout(timeoutMs),
                 });
 

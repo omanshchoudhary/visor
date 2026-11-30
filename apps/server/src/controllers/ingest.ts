@@ -1,6 +1,8 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
 
+import { EVENT_CONTRACT_VERSION } from "@visorhq/contract";
+
 import { HttpError } from "../errors.ts";
 import { storeBatch } from "../services/ingest.ts";
 
@@ -16,6 +18,7 @@ const eventSchema = z.object({
 });
 
 const batchSchema = z.object({
+    version: z.literal(EVENT_CONTRACT_VERSION),
     events: z.array(eventSchema).min(1).max(MAX_BATCH_SIZE),
 });
 

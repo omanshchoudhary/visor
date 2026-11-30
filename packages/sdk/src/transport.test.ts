@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { RequestEvent } from "@visorhq/contract";
+import { EVENT_CONTRACT_VERSION, type RequestEvent } from "@visorhq/contract";
 
 import { createTransport, type TransportOptions } from "./transport.ts";
 
@@ -54,7 +54,10 @@ describe("createTransport", () => {
         expect((calls[0]?.init.headers as Record<string, string>).authorization).toBe(
             "Bearer visor_ingest_abc",
         );
-        expect(JSON.parse((calls[0]?.init.body as string) ?? "")).toEqual({ events });
+        expect(JSON.parse((calls[0]?.init.body as string) ?? "")).toEqual({
+            version: EVENT_CONTRACT_VERSION,
+            events,
+        });
     });
 
     it("aborts a request that hangs", async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { RequestEvent } from "@visorhq/contract";
+import { EVENT_CONTRACT_VERSION, type RequestEvent } from "@visorhq/contract";
 
 import { app } from "../app.ts";
 import { prisma } from "../db.ts";
@@ -36,8 +36,11 @@ function event(overrides: Partial<RequestEvent> = {}): RequestEvent {
     };
 }
 
-function send(key: string, events: RequestEvent[]) {
-    return request(app).post("/api/ingest").set("Authorization", `Bearer ${key}`).send({ events });
+function send(key: string, events: RequestEvent[], version = EVENT_CONTRACT_VERSION) {
+    return request(app)
+        .post("/api/ingest")
+        .set("Authorization", `Bearer ${key}`)
+        .send({ version, events });
 }
 
 describe("POST /api/ingest", () => {
@@ -172,6 +175,15 @@ describe("POST /api/ingest", () => {
         const { key } = await setUpProject();
 
         const response = await send(key, [event({ statusCode: 9000 })]);
+
+        expect(response.status).toBe(400);
+        expect(await prisma.event.count()).toBe(0);
+    });
+
+    it("rejects an unsupported event contract version", async () => {
+        const { key } = await setUpProject();
+
+        const response = await send(key, [event()], EVENT_CONTRACT_VERSION + 1);
 
         expect(response.status).toBe(400);
         expect(await prisma.event.count()).toBe(0);

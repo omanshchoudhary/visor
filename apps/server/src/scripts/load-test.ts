@@ -2,6 +2,8 @@ import autocannon from "autocannon";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 
+import { EVENT_CONTRACT_VERSION } from "@visorhq/contract";
+
 type Credentials = {
     projectId: string;
     key: string;
@@ -74,7 +76,7 @@ function batch(): string {
         startedAt,
     }));
 
-    return JSON.stringify({ events });
+    return JSON.stringify({ version: EVENT_CONTRACT_VERSION, events });
 }
 
 const credentials = await provision();
