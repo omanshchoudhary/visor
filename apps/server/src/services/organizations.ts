@@ -331,6 +331,71 @@ export async function revokeInvite(
     }
 }
 
-export function acceptInvite(_actorUserId: string, _token: string): Promise<OrganizationSummary> {
-    throw new HttpError(501, "Not implemented");
+export async function acceptInvite(
+    actorUserId: string,
+    token: string,
+): Promise<OrganizationSummary> {
+    const tokenHash = hashToken(token);
+    const now = new Date();
+
+    return inSerializableTransaction(async (tx) => {
+        const invite = await tx.invite.findUnique({
+            where: { tokenHash },
+            include: { organization: { select: { id: true, name: true, createdAt: true } } },
+        });
+
+        if (invite === null || invite.acceptedAt !== null || invite.expiresAt <= now) {
+            throw new HttpError(400, "Invalid or expired invite");
+        }
+
+        const user = await tx.user.findUnique({
+            where: { id: actorUserId },
+            select: { email: true },
+        });
+
+        if (user === null) {
+            throw new HttpError(404, "User not found");
+        }
+
+        if (user.email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) {
+            throw new HttpError(403, "Invite email does not match your account");
+        }
+
+        const existingMembership = await tx.membership.findUnique({
+            where: {
+                userId_organizationId: {
+                    userId: actorUserId,
+                    organizationId: invite.organizationId,
+                },
+            },
+            select: { role: true },
+        });
+
+        if (existingMembership !== null) {
+            throw new HttpError(409, "Already a member");
+        }
+
+        const accepted = await tx.invite.updateMany({
+            where: {
+                id: invite.id,
+                acceptedAt: null,
+                expiresAt: { gt: now },
+            },
+            data: { acceptedAt: now },
+        });
+
+        if (accepted.count !== 1) {
+            throw new HttpError(400, "Invalid or expired invite");
+        }
+
+        await tx.membership.create({
+            data: {
+                userId: actorUserId,
+                organizationId: invite.organizationId,
+                role: invite.role,
+            },
+        });
+
+        return { ...invite.organization, role: invite.role };
+    });
 }

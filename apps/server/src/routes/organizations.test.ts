@@ -1,10 +1,32 @@
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { app } from "../app.ts";
 import { prisma } from "../db.ts";
+import { hashToken } from "../services/tokens.ts";
 import { addMember, createOrganization, signUp } from "../test/api.ts";
 import { resetDatabase } from "../test/database.ts";
+
+async function insertInvite(
+    organizationId: string,
+    email: string,
+    expiresAt = new Date(Date.now() + 60_000),
+): Promise<string> {
+    const token = randomUUID();
+
+    await prisma.invite.create({
+        data: {
+            organizationId,
+            email,
+            role: "MEMBER",
+            tokenHash: hashToken(token),
+            expiresAt,
+        },
+    });
+
+    return token;
+}
 
 describe("organization routes", () => {
     beforeEach(async () => {
@@ -229,6 +251,129 @@ describe("organization routes", () => {
         expect(response.status).toBe(404);
         expect(response.body).toEqual({ error: "Invite not found" });
         expect(await prisma.invite.findUnique({ where: { id: invite.id } })).not.toBeNull();
+    });
+
+    it("accepts a valid invite for the signed-in user and rejects replay", async () => {
+        const owner = await signUp("owner@example.com");
+        const invitee = await signUp("invitee@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const token = await insertInvite(organizationId, "invitee@example.com");
+
+        const accepted = await request(app)
+            .post("/api/invites/accept")
+            .set("Authorization", `Bearer ${invitee.token}`)
+            .send({ token });
+        const membership = await prisma.membership.findUnique({
+            where: { userId_organizationId: { userId: invitee.userId, organizationId } },
+        });
+        const storedInvite = await prisma.invite.findUniqueOrThrow({
+            where: { tokenHash: hashToken(token) },
+            select: { acceptedAt: true },
+        });
+        const replay = await request(app)
+            .post("/api/invites/accept")
+            .set("Authorization", `Bearer ${invitee.token}`)
+            .send({ token });
+
+        expect(accepted.status).toBe(200);
+        expect(accepted.body).toMatchObject({
+            id: organizationId,
+            name: "Acme",
+            role: "MEMBER",
+        });
+        expect(membership?.role).toBe("MEMBER");
+        expect(storedInvite.acceptedAt).not.toBeNull();
+        expect(replay.status).toBe(400);
+        expect(replay.body).toEqual({ error: "Invalid or expired invite" });
+    });
+
+    it("rejects an invalid invite token", async () => {
+        const invitee = await signUp("invitee@example.com");
+
+        const response = await request(app)
+            .post("/api/invites/accept")
+            .set("Authorization", `Bearer ${invitee.token}`)
+            .send({ token: randomUUID() });
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ error: "Invalid or expired invite" });
+    });
+
+    it("returns 409 when the invitee is already a member", async () => {
+        const owner = await signUp("owner@example.com");
+        const invitee = await signUp("invitee@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await addMember(invitee, organizationId, "VIEWER");
+        const token = await insertInvite(organizationId, "invitee@example.com");
+
+        const response = await request(app)
+            .post("/api/invites/accept")
+            .set("Authorization", `Bearer ${invitee.token}`)
+            .send({ token });
+        const membership = await prisma.membership.findUniqueOrThrow({
+            where: { userId_organizationId: { userId: invitee.userId, organizationId } },
+        });
+
+        expect(response.status).toBe(409);
+        expect(membership.role).toBe("VIEWER");
+    });
+
+    it("returns 401 when accepting without an access token", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const token = await insertInvite(organizationId, "invitee@example.com");
+
+        const response = await request(app).post("/api/invites/accept").send({ token });
+        const invite = await prisma.invite.findUniqueOrThrow({
+            where: { tokenHash: hashToken(token) },
+        });
+
+        expect(response.status).toBe(401);
+        expect(invite.acceptedAt).toBeNull();
+    });
+
+    it("rejects an expired invite", async () => {
+        const owner = await signUp("owner@example.com");
+        const invitee = await signUp("invitee@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const token = await insertInvite(
+            organizationId,
+            "invitee@example.com",
+            new Date(Date.now() - 60_000),
+        );
+
+        const response = await request(app)
+            .post("/api/invites/accept")
+            .set("Authorization", `Bearer ${invitee.token}`)
+            .send({ token });
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ error: "Invalid or expired invite" });
+        expect(
+            await prisma.membership.findUnique({
+                where: { userId_organizationId: { userId: invitee.userId, organizationId } },
+            }),
+        ).toBeNull();
+    });
+
+    it("rejects an invite when the signed-in user's email does not match", async () => {
+        const owner = await signUp("owner@example.com");
+        const invitee = await signUp("invitee@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const token = await insertInvite(organizationId, "someone-else@example.com");
+
+        const response = await request(app)
+            .post("/api/invites/accept")
+            .set("Authorization", `Bearer ${invitee.token}`)
+            .send({ token });
+
+        expect(response.status).toBe(403);
+        expect(response.body).toEqual({ error: "Invite email does not match your account" });
+        expect(
+            await prisma.membership.findUnique({
+                where: { userId_organizationId: { userId: invitee.userId, organizationId } },
+            }),
+        ).toBeNull();
     });
 
     it("lets a member read the organization", async () => {

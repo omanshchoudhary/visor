@@ -1,7 +1,6 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
 
-import { HttpError } from "../errors.ts";
 import { authenticatedUserId } from "../middleware/require-auth.ts";
 import * as organizations from "../services/organizations.ts";
 
@@ -32,6 +31,10 @@ const updateMemberRoleSchema = z.object({
 const createInviteSchema = z.object({
     email: z.email(),
     role: z.enum(["ADMIN", "MEMBER", "VIEWER"]),
+});
+
+const acceptInviteSchema = z.object({
+    token: z.string().min(1),
 });
 
 export const createOrganization: RequestHandler = async (req, res) => {
@@ -123,6 +126,8 @@ export const revokeInvite: RequestHandler<InviteParams> = async (req, res) => {
     res.status(204).send();
 };
 
-export const acceptInvite: RequestHandler = (_req, _res) => {
-    throw new HttpError(501, "Not implemented");
+export const acceptInvite: RequestHandler = async (req, res) => {
+    const body = acceptInviteSchema.parse(req.body);
+    const organization = await organizations.acceptInvite(authenticatedUserId(req), body.token);
+    res.status(200).json(organization);
 };
