@@ -247,6 +247,39 @@ export async function requestPasswordReset(email: string): Promise<void> {
     }
 }
 
-export function resetPassword(_input: ResetPasswordInput): Promise<void> {
-    throw new HttpError(501, "Not implemented");
+export async function resetPassword(input: ResetPasswordInput): Promise<void> {
+    const tokenHash = hashToken(input.token);
+    const now = new Date();
+
+    await prisma.$transaction(async (tx) => {
+        const reset = await tx.passwordResetToken.findUnique({
+            where: { tokenHash },
+            select: { id: true, userId: true, usedAt: true, expiresAt: true },
+        });
+
+        if (reset === null || reset.usedAt !== null || reset.expiresAt <= now) {
+            throw new HttpError(400, "Invalid or expired reset link");
+        }
+
+        // same argon2 helper registerUser uses
+        const passwordHash = await hash(input.password);
+
+        // only the first caller can spend the link
+        const spent = await tx.passwordResetToken.updateMany({
+            where: { id: reset.id, usedAt: null },
+            data: { usedAt: now },
+        });
+        if (spent.count !== 1) {
+            throw new HttpError(400, "Invalid or expired reset link");
+        }
+
+        await tx.user.update({
+            where: { id: reset.userId },
+            data: { passwordHash },
+        });
+        await tx.session.updateMany({
+            where: { userId: reset.userId, revokedAt: null },
+            data: { revokedAt: now },
+        });
+    });
 }
