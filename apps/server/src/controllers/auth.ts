@@ -7,6 +7,7 @@ import { logger } from "../logger.ts";
 import {
     registerUser,
     requestPasswordReset,
+    resetPassword as resetUserPassword,
     revokeSession,
     rotateRefreshToken,
     startSession,
@@ -26,6 +27,11 @@ const loginSchema = z.object({
 
 const forgotPasswordSchema = z.object({
     email: z.email(),
+});
+
+const resetPasswordSchema = z.object({
+    token: z.string().min(1),
+    password: z.string().min(8),
 });
 
 const refreshCookieSchema = z.object({
@@ -82,6 +88,8 @@ export const forgotPassword: RequestHandler = (req, res) => {
     });
 };
 
-export const resetPassword: RequestHandler = (_req, _res) => {
-    throw new HttpError(501, "Not implemented");
+export const resetPassword: RequestHandler = async (req, res) => {
+    const body = resetPasswordSchema.parse(req.body);
+    await resetUserPassword(body);
+    res.status(204).send();
 };
