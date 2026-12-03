@@ -3,8 +3,10 @@ import { z } from "zod";
 
 import { REFRESH_COOKIE_NAME, refreshCookieOptions } from "../cookies.ts";
 import { HttpError } from "../errors.ts";
+import { logger } from "../logger.ts";
 import {
     registerUser,
+    requestPasswordReset,
     revokeSession,
     rotateRefreshToken,
     startSession,
@@ -20,6 +22,10 @@ const registerSchema = z.object({
 const loginSchema = z.object({
     email: z.email(),
     password: z.string().min(1),
+});
+
+const forgotPasswordSchema = z.object({
+    email: z.email(),
 });
 
 const refreshCookieSchema = z.object({
@@ -67,8 +73,13 @@ export const logout: RequestHandler = async (req, res) => {
     res.status(204).send();
 };
 
-export const forgotPassword: RequestHandler = (_req, _res) => {
-    throw new HttpError(501, "Not implemented");
+export const forgotPassword: RequestHandler = (req, res) => {
+    const body = forgotPasswordSchema.parse(req.body);
+    // answer before any work, so timing and mail errors look the same for every email
+    res.status(202).send();
+    requestPasswordReset(body.email).catch((error: unknown) => {
+        logger.error({ err: error }, "password reset mail failed");
+    });
 };
 
 export const resetPassword: RequestHandler = (_req, _res) => {

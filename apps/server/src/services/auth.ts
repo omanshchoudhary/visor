@@ -5,12 +5,15 @@ import { config } from "../config.ts";
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import { Prisma } from "../generated/prisma/client.ts";
+import { sendMail } from "./mailer.ts";
 import { hashToken, randomToken } from "./tokens.ts";
 
 const ACCESS_TOKEN_TTL = "15m";
 const DUMMY_PASSWORD_HASH =
     "$argon2id$v=19$m=19456,t=2,p=1$6Wv7Ka0rde83OmQgYDo2rg$CPb0YJNr9onAwzEpp2DICN9eLPScOhWywzx4Pr9k/oY";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const RESET_TTL_MS = 60 * 60 * 1000;
+const RESET_COOLDOWN_MS = 60 * 1000;
 const authSecret = new TextEncoder().encode(config.AUTH_SECRET);
 
 async function signAccessToken(userId: string, sessionId: string): Promise<string> {
@@ -187,8 +190,61 @@ export type ResetPasswordInput = {
     password: string;
 };
 
-export function requestPasswordReset(_email: string): Promise<void> {
-    throw new HttpError(501, "Not implemented");
+export async function requestPasswordReset(email: string): Promise<void> {
+    const normalised = email.trim().toLowerCase();
+    const user = await prisma.user.findUnique({
+        where: { email: normalised },
+        select: { id: true, email: true },
+    });
+
+    // same response either way, so this cannot be used to discover accounts
+    if (user === null) {
+        return;
+    }
+
+    const recent = await prisma.passwordResetToken.findFirst({
+        where: {
+            userId: user.id,
+            createdAt: { gt: new Date(Date.now() - RESET_COOLDOWN_MS) },
+        },
+        select: { id: true },
+    });
+
+    if (recent !== null) {
+        return;
+    }
+
+    const token = randomToken();
+    const created = await prisma.$transaction(async (tx) => {
+        await tx.passwordResetToken.deleteMany({
+            where: { userId: user.id, usedAt: null },
+        });
+        return tx.passwordResetToken.create({
+            data: {
+                userId: user.id,
+                tokenHash: hashToken(token),
+                expiresAt: new Date(Date.now() + RESET_TTL_MS),
+            },
+            select: { id: true },
+        });
+    });
+
+    try {
+        await sendMail({
+            to: user.email,
+            subject: "Reset your Visor password",
+            text: [
+                "We received a request to reset your Visor password.",
+                "",
+                `Reset your password: ${config.APP_URL}/reset-password?token=${token}`,
+                "",
+                "The link expires in 1 hour. If you didn't ask for this, ignore this email.",
+            ].join("\n"),
+        });
+    } catch (error) {
+        await prisma.passwordResetToken.delete({ where: { id: created.id } });
+        throw error;
+    }
 }
 
 export function resetPassword(_input: ResetPasswordInput): Promise<void> {
