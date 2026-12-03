@@ -123,6 +123,14 @@ describe("api client", () => {
         await expect(api.delete("/users/me")).resolves.toBeUndefined();
     });
 
+    it("returns nothing for an empty 202", async () => {
+        fetchMock.mockResolvedValueOnce(reply({ status: 202 }));
+
+        await expect(
+            api.post("/auth/forgot-password", { email: "ada@example.com" }),
+        ).resolves.toBeUndefined();
+    });
+
     it("sends a json body with a content type", async () => {
         fetchMock.mockResolvedValueOnce(reply({ status: 201, body: { id: "o1" } }));
 

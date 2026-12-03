@@ -81,7 +81,12 @@ async function send<T>(method: Method, path: string, body?: unknown): Promise<T>
         return undefined as T;
     }
 
-    return (await response.json()) as T;
+    const text = await response.text();
+    if (text.length === 0) {
+        return undefined as T;
+    }
+
+    return JSON.parse(text) as T;
 }
 
 export const api = {

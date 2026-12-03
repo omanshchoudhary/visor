@@ -22,6 +22,7 @@ export function Login() {
 
     const state = location.state as {
         from?: { pathname?: string; search?: string };
+        reset?: boolean;
     } | null;
     const from = `${state?.from?.pathname ?? "/"}${state?.from?.search ?? ""}`;
 
@@ -50,6 +51,11 @@ export function Login() {
                 <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] text-fg">
                     Sign in
                 </h1>
+                {state?.reset === true ? (
+                    <p role="status" className="text-sm leading-[1.75] text-fg-2">
+                        Password changed. Sign in with your new one.
+                    </p>
+                ) : null}
                 <form onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
                         <label htmlFor="email" className="label">
@@ -78,6 +84,12 @@ export function Login() {
                             onChange={(event) => setPassword(event.target.value)}
                             className={field}
                         />
+                        <Link
+                            to="/forgot-password"
+                            className="self-start text-[13px] text-fg underline underline-offset-4"
+                        >
+                            Forgot password?
+                        </Link>
                     </div>
                     {error === undefined ? null : (
                         <p role="alert" className="text-[13px] text-critical">
