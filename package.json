@@ -32,6 +32,7 @@
       "eslint --fix --no-warn-ignored",
       "prettier --write"
     ],
-    "*.{json,yaml,yml,css,html}": "prettier --write"
+    "*.{json,yaml,yml,css,html}": "prettier --write",
+    "*.prisma": "pnpm --filter @visorhq/server exec prisma format --schema"
   }
 }
