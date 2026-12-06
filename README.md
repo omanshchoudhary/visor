@@ -77,4 +77,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [SECURITY.md]
 
 ## Licence
 
-[MIT](LICENSE)
+The server, dashboard and landing page are [AGPL-3.0](LICENSE). The packages that run inside your app or your agent, `@visorhq/node` and `@visorhq/mcp`, are [MIT](packages/sdk/LICENSE), so adding them never puts license obligations on your code.

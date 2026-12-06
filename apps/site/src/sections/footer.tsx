@@ -14,7 +14,7 @@ export function Footer() {
             <div className="flex flex-col gap-2.5">
                 <Wordmark size="sm" />
                 <span className="text-xs text-muted">
-                    Open-source API monitoring for Node and Express · MIT
+                    Open-source API monitoring for Node and Express · AGPL
                 </span>
             </div>
             <nav className="flex flex-wrap gap-7">

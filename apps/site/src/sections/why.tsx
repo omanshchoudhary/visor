@@ -39,7 +39,7 @@ const rows = [
         "Sometimes, through a plugin",
         "Read-only MCP, scoped to a key",
     ],
-    ["Cost", "Your time", "Per host or per seat", "Free, MIT"],
+    ["Cost", "Your time", "Per host or per seat", "Free, open source"],
     ["Self-host", "N/A", "Rarely", "One command"],
 ];
 

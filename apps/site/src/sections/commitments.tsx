@@ -12,7 +12,7 @@ const items: Array<[string, string, ReactNode]> = [
             Just <span className="text-fg">docker compose up</span>.
         </>,
     ],
-    ["MIT", "Licensed.", "The server, the SDK and the MCP server alike."],
+    ["AGPL", "Open source.", "The SDK and MCP server are MIT."],
 ];
 
 export function Commitments() {
