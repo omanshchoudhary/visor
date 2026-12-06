@@ -1,5 +1,6 @@
 import { app } from "./app.ts";
 import { config } from "./config.ts";
+import { prisma } from "./db.ts";
 import { logger } from "./logger.ts";
 import { createRetentionJob } from "./services/retention.ts";
 import { createDayScheduler, createHourScheduler, createScheduler } from "./services/scheduler.ts";
@@ -44,7 +45,11 @@ function shutdown(signal: string): void {
         scheduler.stop();
     }
     server.close(() => {
-        process.exit(0);
+        void Promise.all(schedulers.map((scheduler) => scheduler.drain()))
+            .then(() => prisma.$disconnect())
+            .finally(() => {
+                process.exit(0);
+            });
     });
 }
 

@@ -1,7 +1,7 @@
 import { prisma } from "../db.ts";
 import { logger } from "../logger.ts";
 import { floorToDay } from "./rollup.ts";
-import type { Scheduler } from "./scheduler.ts";
+import { createPeriodicJob, type Scheduler } from "./scheduler.ts";
 
 const DAY_MS = 86_400_000;
 // small enough that no single delete holds its locks for long
@@ -86,39 +86,15 @@ export type RetentionJobOptions = RetentionOptions & {
 };
 
 export function createRetentionJob(options: RetentionJobOptions): Scheduler {
-    let timer: ReturnType<typeof setInterval> | undefined;
-    // held while a run is going, so the next one joins it instead of overlapping
-    let inFlight: Promise<number> | undefined;
+    return createPeriodicJob({
+        intervalMs: options.intervalMs,
+        errorMessage: "retention run failed",
+        async onTick(now) {
+            const pruned = await pruneOldData(options, now);
+            const total = pruned.events + pruned.minutes + pruned.hours + pruned.days;
+            if (total > 0) logger.info({ pruned }, "retention deleted old data");
 
-    function tick(now = new Date()): Promise<number> {
-        inFlight ??= pruneOldData(options, now)
-            .then((pruned) => {
-                const total = pruned.events + pruned.minutes + pruned.hours + pruned.days;
-                if (total > 0) logger.info({ pruned }, "retention deleted old data");
-
-                return total;
-            })
-            .finally(() => {
-                inFlight = undefined;
-            });
-
-        return inFlight;
-    }
-
-    function start(): void {
-        timer ??= setInterval(() => {
-            tick().catch((error: unknown) => {
-                logger.error({ error }, "retention run failed");
-            });
-        }, options.intervalMs);
-    }
-
-    function stop(): void {
-        if (timer !== undefined) {
-            clearInterval(timer);
-            timer = undefined;
-        }
-    }
-
-    return { tick, start, stop };
+            return total;
+        },
+    });
 }

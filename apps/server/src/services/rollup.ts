@@ -4,6 +4,8 @@ import type { Prisma } from "../generated/prisma/client.ts";
 // "visr", keeps our advisory locks apart from anything else using the database
 const LOCK_NAMESPACE = 0x76697372;
 const ROLLUP_LOCKS = { minute: 1, hour: 2, day: 3 } as const;
+// reads now happen inside the transaction, and a busy minute takes longer than prisma's 5s default
+const ROLLUP_TRANSACTION = { timeout: 60_000 } as const;
 
 // held until the transaction ends, so a second visor server waits its turn instead of colliding
 async function lockRollup(tx: Prisma.TransactionClient, level: number): Promise<void> {
@@ -53,7 +55,7 @@ export function bandFor(durationUs: number): number {
 // Example: 2026-11-02 15:30:38.749 becomes 2026-11-02 15:30:00.000.
 export function floorToMinute(at: Date): Date {
     const minute = new Date(at);
-    minute.setSeconds(0, 0);
+    minute.setUTCSeconds(0, 0);
     return minute;
 }
 
@@ -139,38 +141,39 @@ export async function rollupMinute(minute: Date): Promise<number> {
     const from = floorToMinute(minute);
     const to = new Date(from.getTime() + 60_000);
 
-    const events = await prisma.event.findMany({
-        where: { startedAt: { gte: from, lt: to } },
-        select: {
-            projectId: true,
-            route: true,
-            method: true,
-            statusCode: true,
-            durationUs: true,
-            startedAt: true,
-        },
-    });
-
-    const byProject = new Map<string, RollupEvent[]>();
-
-    for (const event of events) {
-        const forProject = byProject.get(event.projectId) ?? [];
-
-        forProject.push(event);
-        byProject.set(event.projectId, forProject);
-    }
-
-    const rows = [...byProject].flatMap(([projectId, forProject]) =>
-        rollEvents(projectId, forProject),
-    );
-
-    await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
         await lockRollup(tx, ROLLUP_LOCKS.minute);
+
+        const events = await tx.event.findMany({
+            where: { startedAt: { gte: from, lt: to } },
+            select: {
+                projectId: true,
+                route: true,
+                method: true,
+                statusCode: true,
+                durationUs: true,
+                startedAt: true,
+            },
+        });
+
+        const byProject = new Map<string, RollupEvent[]>();
+
+        for (const event of events) {
+            const forProject = byProject.get(event.projectId) ?? [];
+
+            forProject.push(event);
+            byProject.set(event.projectId, forProject);
+        }
+
+        const rows = [...byProject].flatMap(([projectId, forProject]) =>
+            rollEvents(projectId, forProject),
+        );
+
         await tx.routeMinute.deleteMany({ where: { minute: from } });
         await tx.routeMinute.createMany({ data: rows });
-    });
 
-    return rows.length;
+        return rows.length;
+    }, ROLLUP_TRANSACTION);
 }
 
 export function floorToHour(at: Date): Date {
@@ -212,7 +215,41 @@ function addMetrics(target: Metrics, source: Metrics): void {
     target.serverErrors += source.serverErrors;
     target.durationSumUs += source.durationSumUs;
     target.durationMaxUs = Math.max(target.durationMaxUs, source.durationMaxUs);
-    target.latency = mergeLatency([target.latency, source.latency]);
+    for (let band = 0; band < BAND_COUNT; band += 1) {
+        target.latency[band] = (target.latency[band] ?? 0) + (source.latency[band] ?? 0);
+    }
+}
+
+type RouteMetrics = Metrics & {
+    projectId: string;
+    route: string;
+    method: string;
+};
+
+function foldAggregateBuckets<TRow extends RouteMetrics>(
+    sources: RouteMetrics[],
+    makeRow: (base: RouteMetrics) => TRow,
+): TRow[] {
+    const rows = new Map<string, TRow>();
+
+    for (const source of sources) {
+        const key = `${source.projectId} ${source.method} ${source.route}`;
+        let row = rows.get(key);
+
+        if (row === undefined) {
+            row = makeRow({
+                projectId: source.projectId,
+                route: source.route,
+                method: source.method,
+                ...emptyMetrics(),
+            });
+            rows.set(key, row);
+        }
+
+        addMetrics(row, source);
+    }
+
+    return [...rows.values()];
 }
 
 export type RouteHourRow = Metrics & {
@@ -227,37 +264,22 @@ export async function rollupHour(hour: Date): Promise<number> {
     const from = floorToHour(hour);
     const to = new Date(from.getTime() + 3_600_000);
 
-    const minutes = await prisma.routeMinute.findMany({
-        where: { minute: { gte: from, lt: to } },
-    });
-
-    const rows = new Map<string, RouteHourRow>();
-
-    for (const minute of minutes) {
-        const key = `${minute.projectId} ${minute.method} ${minute.route}`;
-        let row = rows.get(key);
-
-        if (row === undefined) {
-            row = {
-                projectId: minute.projectId,
-                route: minute.route,
-                method: minute.method,
-                hour: from,
-                ...emptyMetrics(),
-            };
-            rows.set(key, row);
-        }
-
-        addMetrics(row, minute);
-    }
-
-    await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
         await lockRollup(tx, ROLLUP_LOCKS.hour);
-        await tx.routeHour.deleteMany({ where: { hour: from } });
-        await tx.routeHour.createMany({ data: [...rows.values()] });
-    });
 
-    return rows.size;
+        const minutes = await tx.routeMinute.findMany({
+            where: { minute: { gte: from, lt: to } },
+        });
+        const rows = foldAggregateBuckets<RouteHourRow>(minutes, (base) => ({
+            ...base,
+            hour: from,
+        }));
+
+        await tx.routeHour.deleteMany({ where: { hour: from } });
+        await tx.routeHour.createMany({ data: rows });
+
+        return rows.length;
+    }, ROLLUP_TRANSACTION);
 }
 
 export type RouteDayRow = Metrics & {
@@ -272,35 +294,20 @@ export async function rollupDay(day: Date): Promise<number> {
     const from = floorToDay(day);
     const to = new Date(from.getTime() + 86_400_000);
 
-    const hours = await prisma.routeHour.findMany({
-        where: { hour: { gte: from, lt: to } },
-    });
-
-    const rows = new Map<string, RouteDayRow>();
-
-    for (const hour of hours) {
-        const key = `${hour.projectId} ${hour.method} ${hour.route}`;
-        let row = rows.get(key);
-
-        if (row === undefined) {
-            row = {
-                projectId: hour.projectId,
-                route: hour.route,
-                method: hour.method,
-                day: from,
-                ...emptyMetrics(),
-            };
-            rows.set(key, row);
-        }
-
-        addMetrics(row, hour);
-    }
-
-    await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
         await lockRollup(tx, ROLLUP_LOCKS.day);
-        await tx.routeDay.deleteMany({ where: { day: from } });
-        await tx.routeDay.createMany({ data: [...rows.values()] });
-    });
 
-    return rows.size;
+        const hours = await tx.routeHour.findMany({
+            where: { hour: { gte: from, lt: to } },
+        });
+        const rows = foldAggregateBuckets<RouteDayRow>(hours, (base) => ({
+            ...base,
+            day: from,
+        }));
+
+        await tx.routeDay.deleteMany({ where: { day: from } });
+        await tx.routeDay.createMany({ data: rows });
+
+        return rows.length;
+    }, ROLLUP_TRANSACTION);
 }

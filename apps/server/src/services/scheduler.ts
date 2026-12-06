@@ -12,6 +12,7 @@ export type Scheduler = {
     tick: (now?: Date) => Promise<number>;
     start: () => void;
     stop: () => void;
+    drain: () => Promise<void>;
 };
 
 const MINUTE_MS = 60_000;
@@ -52,31 +53,19 @@ export function daysToRoll(now: Date, lagDays: number): Date[] {
     return days;
 }
 
-type BucketSchedulerOptions = {
+export type PeriodicJobOptions = {
     intervalMs: number;
-    lag: number;
-    bucketsToRoll: (now: Date, lag: number) => Date[];
-    rollBucket: (bucket: Date) => Promise<number>;
+    onTick: (now: Date) => Promise<number>;
+    errorMessage: string;
 };
 
-function createBucketScheduler(options: BucketSchedulerOptions): Scheduler {
+export function createPeriodicJob(options: PeriodicJobOptions): Scheduler {
     let timer: ReturnType<typeof setInterval> | undefined;
     // held while a tick is running, so the next one joins it instead of overlapping
     let inFlight: Promise<number> | undefined;
 
-    async function roll(now: Date): Promise<number> {
-        let rows = 0;
-
-        for (const bucket of options.bucketsToRoll(now, options.lag)) {
-            rows += await options.rollBucket(bucket);
-        }
-
-        return rows;
-    }
-
-    // Rolls every closed bucket in the window and answers with the rows written.
     function tick(now = new Date()): Promise<number> {
-        inFlight ??= roll(now).finally(() => {
+        inFlight ??= options.onTick(now).finally(() => {
             inFlight = undefined;
         });
 
@@ -87,7 +76,7 @@ function createBucketScheduler(options: BucketSchedulerOptions): Scheduler {
     function start(): void {
         timer ??= setInterval(() => {
             tick().catch((error: unknown) => {
-                logger.error({ error }, "rollup tick failed");
+                logger.error({ error }, options.errorMessage);
             });
         }, options.intervalMs);
     }
@@ -100,7 +89,36 @@ function createBucketScheduler(options: BucketSchedulerOptions): Scheduler {
         }
     }
 
-    return { tick, start, stop };
+    // Waits for any in-flight tick to finish before shutting down.
+    async function drain(): Promise<void> {
+        await inFlight?.catch(() => undefined);
+    }
+
+    return { tick, start, stop, drain };
+}
+
+type BucketSchedulerOptions = {
+    intervalMs: number;
+    lag: number;
+    bucketsToRoll: (now: Date, lag: number) => Date[];
+    rollBucket: (bucket: Date) => Promise<number>;
+};
+
+function createBucketScheduler(options: BucketSchedulerOptions): Scheduler {
+    return createPeriodicJob({
+        intervalMs: options.intervalMs,
+        errorMessage: "rollup tick failed",
+        // Rolls every closed bucket in the window and answers with the rows written.
+        async onTick(now) {
+            let rows = 0;
+
+            for (const bucket of options.bucketsToRoll(now, options.lag)) {
+                rows += await options.rollBucket(bucket);
+            }
+
+            return rows;
+        },
+    });
 }
 
 export type SchedulerOptions = {
