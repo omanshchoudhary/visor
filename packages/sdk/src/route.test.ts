@@ -88,6 +88,30 @@ describe.each(EXPRESS_VERSIONS)("routeTemplate on %s", (_name, express: ExpressL
         expect(template).toBe("/api/orgs/:organizationId/projects/:projectId");
     });
 
+    it("only swaps a value that is a whole segment of the mount path", async () => {
+        const template = await templateFor((app) => {
+            const members = express.Router({ mergeParams: true });
+            members.get("/members", (_req, res) => {
+                res.sendStatus(200);
+            });
+            app.use("/teams/:team", members);
+        }, "/teams/te/members");
+
+        expect(template).toBe("/teams/:team/members");
+    });
+
+    it("swaps a mount path value that arrived url encoded", async () => {
+        const template = await templateFor((app) => {
+            const files = express.Router({ mergeParams: true });
+            files.get("/info", (_req, res) => {
+                res.sendStatus(200);
+            });
+            app.use("/files/:name", files);
+        }, "/files/a%20b/info");
+
+        expect(template).toBe("/files/:name/info");
+    });
+
     it("walks two levels of mounted routers", async () => {
         const template = await templateFor((app) => {
             const keys = express.Router({ mergeParams: true });

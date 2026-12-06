@@ -23,9 +23,11 @@ const MAX_RETRY_AFTER_WAIT_MS = 10_000;
 
 function retryAfterMs(header: string | null): number | undefined {
     if (header === null) return undefined;
+    const trimmed = header.trim();
+    if (trimmed === "") return undefined;
 
-    const seconds = Number(header);
-    const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
+    const seconds = Number(trimmed);
+    const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(trimmed) - Date.now();
 
     return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
 }
@@ -37,6 +39,7 @@ async function serverMessage(response: Response): Promise<string | undefined> {
 }
 
 export function createTransport(options: TransportOptions): SendBatch {
+    const endpoint = `${options.url.replace(/\/+$/, "")}/api/ingest`;
     const timeoutMs = options.timeoutMs ?? 5000;
     const maxRetries = options.maxRetries ?? 3;
     const baseDelayMs = options.baseDelayMs ?? 500;
@@ -64,7 +67,7 @@ export function createTransport(options: TransportOptions): SendBatch {
             };
 
             try {
-                const response = await fetchImpl(`${options.url}/api/ingest`, {
+                const response = await fetchImpl(endpoint, {
                     method: "POST",
                     headers: {
                         "content-type": "application/json",
@@ -75,6 +78,7 @@ export function createTransport(options: TransportOptions): SendBatch {
                 });
 
                 if (response.ok) {
+                    await response.body?.cancel();
                     failing = false;
                     return;
                 }

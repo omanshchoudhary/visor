@@ -74,6 +74,14 @@ describe("createTransport", () => {
         expect(sentAt).toEqual([1000, 2000]);
     });
 
+    it("does not double the slash when the url ends with one", async () => {
+        const { send, calls } = setUp([response(202)], { url: "https://visor.example/" });
+
+        await send(events);
+
+        expect(calls[0]?.url).toBe("https://visor.example/api/ingest");
+    });
+
     it("aborts a request that hangs", async () => {
         const { send, calls } = setUp([response(202)], { timeoutMs: 50 });
 

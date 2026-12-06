@@ -2,9 +2,29 @@ import type { Request } from "express";
 
 export const UNMATCHED_ROUTE = "unmatched";
 
+function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function replaceParamSegment(base: string, raw: string, name: string): string {
+    if (!raw) return base;
+
+    const encoded = encodeURIComponent(raw);
+    const candidates = encoded !== raw ? [encoded, raw] : [raw];
+
+    for (const candidate of candidates) {
+        const pattern = new RegExp(`(^|/)${escapeRegExp(candidate)}(?=/|$)`);
+        if (pattern.test(base)) {
+            return base.replace(pattern, `$1:${name}`);
+        }
+    }
+
+    return base;
+}
+
 // route template (/users/:id), not the live path (/users/42). unmatched requests share one bucket
 export function routeTemplate(req: Request): string {
-    const route = req.route as { path?: string } | undefined;
+    const route = req.route as { path?: unknown } | undefined;
 
     if (route?.path === undefined) {
         return UNMATCHED_ROUTE;
@@ -12,13 +32,28 @@ export function routeTemplate(req: Request): string {
 
     // baseUrl carries live values, params maps them back to their names
     let base = req.baseUrl ?? "";
-    for (const [name, value] of Object.entries(req.params ?? {})) {
-        if (typeof value === "string" && value.length > 0) {
-            base = base.replace(value, `:${name}`);
+    if (base.length > 0 && req.params) {
+        for (const [name, value] of Object.entries(req.params)) {
+            if (typeof value === "string") {
+                base = replaceParamSegment(base, value, name);
+            } else if (Array.isArray(value) && value.length > 0) {
+                base = replaceParamSegment(base, value.join("/"), name);
+            }
         }
     }
 
-    const joined = `${base}${route.path}`.replace(/\/+/g, "/");
+    const routePath =
+        typeof route.path === "string"
+            ? route.path
+            : Array.isArray(route.path)
+              ? typeof route.path[0] === "string"
+                  ? route.path[0]
+                  : ""
+              : route.path instanceof RegExp
+                ? route.path.source
+                : "";
+
+    const joined = `${base}${routePath}`.replace(/\/+/g, "/");
 
     return joined.length > 1 ? joined.replace(/\/$/, "") : joined;
 }

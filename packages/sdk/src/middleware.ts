@@ -20,7 +20,7 @@ type RequestMiddlewareOptions = {
 
 export function createRequestMiddleware(options: RequestMiddlewareOptions): RequestHandler {
     const clock = options.clock ?? {
-        wallClock: () => Date.now(),
+        wallClock: Date.now,
         monotonic: () => process.hrtime.bigint(),
     };
 
@@ -35,6 +35,8 @@ export function createRequestMiddleware(options: RequestMiddlewareOptions): Requ
                 return;
             }
             recorded = true;
+            res.off("finish", emitTelemetry);
+            res.off("close", emitTelemetry);
 
             const endMonotonic = clock.monotonic();
 

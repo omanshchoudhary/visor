@@ -24,6 +24,8 @@ type EventQueue = {
 };
 
 export function createEventQueue(options: QueueOptions): EventQueue {
+    const batchSize = Math.max(1, options.batchSize);
+    const maxBatchSize = Math.max(1, options.maxBatchSize ?? batchSize);
     const buffer: RequestEvent[] = [];
     let dropped = 0;
     let failed = 0;
@@ -35,7 +37,7 @@ export function createEventQueue(options: QueueOptions): EventQueue {
     // the first splice runs before the first await, so add() can drain in its own tick
     async function drain(untilEmpty: boolean): Promise<void> {
         while (buffer.length > 0) {
-            const batch = buffer.splice(0, options.maxBatchSize ?? options.batchSize);
+            const batch = buffer.splice(0, maxBatchSize);
 
             try {
                 await options.send(batch);
@@ -44,7 +46,7 @@ export function createEventQueue(options: QueueOptions): EventQueue {
                 return;
             }
 
-            if (!untilEmpty && buffer.length < options.batchSize) {
+            if (!untilEmpty && buffer.length < batchSize) {
                 return;
             }
         }
@@ -66,11 +68,12 @@ export function createEventQueue(options: QueueOptions): EventQueue {
             if (closed) return;
 
             buffer.push(event);
-            if (buffer.length >= options.batchSize) void flush();
+            if (buffer.length >= batchSize) void flush();
 
-            while (buffer.length > options.capacity) {
-                buffer.shift();
-                dropped++;
+            if (buffer.length > options.capacity) {
+                const excess = buffer.length - options.capacity;
+                buffer.splice(0, excess);
+                dropped += excess;
             }
         },
         flush,
