@@ -61,6 +61,8 @@ Ingest is rate limited per key, 500 events/s by default, so raise `INGEST_EVENTS
 
 There is no daily event limit unless you set one. `INGEST_DAILY_EVENT_LIMIT` caps how many events each organization can send per UTC day; once it's reached, ingest answers 429 with `Retry-After` until midnight and the SDK pauses until then.
 
+Old data is deleted every hour in small batches: raw events and minute rollups after 7 days, hour rollups after 90 days and day rollups after 365 days. Change them with `RETENTION_EVENTS_DAYS`, `RETENTION_MINUTES_DAYS`, `RETENTION_HOURS_DAYS` and `RETENTION_DAYS_DAYS`.
+
 ## Repository layout
 
 | Path | What it is |

@@ -1,6 +1,7 @@
 import { app } from "./app.ts";
 import { config } from "./config.ts";
 import { logger } from "./logger.ts";
+import { createRetentionJob } from "./services/retention.ts";
 import { createDayScheduler, createHourScheduler, createScheduler } from "./services/scheduler.ts";
 
 const PORT = config.PORT;
@@ -17,6 +18,13 @@ const schedulers = [
     createDayScheduler({
         intervalMs: config.ROLLUP_DAY_INTERVAL_MS,
         lagDays: config.ROLLUP_LAG_DAYS,
+    }),
+    createRetentionJob({
+        intervalMs: config.RETENTION_INTERVAL_MS,
+        eventsDays: config.RETENTION_EVENTS_DAYS,
+        minutesDays: config.RETENTION_MINUTES_DAYS,
+        hoursDays: config.RETENTION_HOURS_DAYS,
+        daysDays: config.RETENTION_DAYS_DAYS,
     }),
 ];
 
