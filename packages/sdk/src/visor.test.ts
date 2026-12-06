@@ -68,6 +68,41 @@ describe("visor", () => {
         expect(target.keys[0]).toBe("Bearer visor_ingest_abc");
     });
 
+    it("never sends headers, cookies, bodies or query values", async () => {
+        const target = await receiver();
+        const app = express();
+        const middleware = visor({
+            url: target.url,
+            key: "visor_ingest_abc",
+            batchSize: 1,
+        });
+
+        app.use(middleware);
+        app.use(express.json());
+        app.post("/users/:id", (_req, res) => {
+            res.sendStatus(200);
+        });
+
+        await request(app)
+            .post("/users/42?token=secret-query")
+            .set("Authorization", "Bearer secret-header")
+            .set("Cookie", "session=secret-cookie")
+            .send({ password: "secret-body" });
+        await middleware.close();
+
+        const events = target.batches.flat();
+        expect(events).toHaveLength(1);
+        expect(Object.keys(events[0] ?? {}).sort()).toEqual([
+            "durationUs",
+            "id",
+            "method",
+            "route",
+            "startedAt",
+            "statusCode",
+        ]);
+        expect(JSON.stringify(target.batches)).not.toMatch(/secret/);
+    });
+
     it("sends what is left when it closes", async () => {
         const target = await receiver();
         const app = express();
