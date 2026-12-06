@@ -4,6 +4,7 @@ import {
     createProject,
     deleteProject,
     getProject,
+    getProjectActivity,
     listProjects,
     updateProject,
 } from "../controllers/projects.ts";
@@ -14,6 +15,7 @@ export const projectsRouter: Router = Router({ mergeParams: true });
 projectsRouter.post("/", createProject);
 projectsRouter.get("/", listProjects);
 projectsRouter.get("/:projectId", getProject);
+projectsRouter.get("/:projectId/activity", getProjectActivity);
 projectsRouter.patch("/:projectId", updateProject);
 projectsRouter.delete("/:projectId", deleteProject);
 

@@ -89,6 +89,33 @@ export async function getProject(
     return requireProject(organizationId, projectId);
 }
 
+export type ProjectActivity = {
+    lastEvent: {
+        route: string;
+        method: string;
+        statusCode: number;
+        startedAt: Date;
+    } | null;
+};
+
+// null until the sdk delivers its first event, which is what the setup screen waits for
+export async function getProjectActivity(
+    actorUserId: string,
+    organizationId: string,
+    projectId: string,
+): Promise<ProjectActivity> {
+    await requireMembership(actorUserId, organizationId, "VIEWER");
+    await requireProject(organizationId, projectId);
+
+    const lastEvent = await prisma.event.findFirst({
+        where: { projectId },
+        orderBy: { startedAt: "desc" },
+        select: { route: true, method: true, statusCode: true, startedAt: true },
+    });
+
+    return { lastEvent };
+}
+
 export async function updateProject(
     actorUserId: string,
     organizationId: string,

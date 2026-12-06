@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { app } from "../app.ts";
+import { prisma } from "../db.ts";
 import { addMember, createOrganization, createProject, signUp } from "../test/api.ts";
 import { resetDatabase } from "../test/database.ts";
 
@@ -167,5 +169,69 @@ describe("project routes", () => {
         const response = await request(app).get(`/api/orgs/${organizationId}/projects`);
 
         expect(response.status).toBe(401);
+    });
+
+    describe("activity", () => {
+        async function activity(token: string, organizationId: string, projectId: string) {
+            return request(app)
+                .get(`/api/orgs/${organizationId}/projects/${projectId}/activity`)
+                .set("Authorization", `Bearer ${token}`);
+        }
+
+        it("has no last event before the sdk sends anything", async () => {
+            const owner = await signUp("owner@example.com");
+            const organizationId = await createOrganization(owner, "Acme");
+            const projectId = await createProject(owner, organizationId, "checkout-api");
+
+            const response = await activity(owner.token, organizationId, projectId);
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({ lastEvent: null });
+        });
+
+        it("answers with the most recent event once events arrive", async () => {
+            const owner = await signUp("owner@example.com");
+            const organizationId = await createOrganization(owner, "Acme");
+            const projectId = await createProject(owner, organizationId, "checkout-api");
+            const base = { projectId, method: "GET", statusCode: 200, durationUs: 1000 };
+            await prisma.event.createMany({
+                data: [
+                    {
+                        ...base,
+                        id: randomUUID(),
+                        route: "/old",
+                        startedAt: new Date("2026-12-06T10:00:00Z"),
+                    },
+                    {
+                        ...base,
+                        id: randomUUID(),
+                        route: "/users/:id",
+                        startedAt: new Date("2026-12-06T10:05:00Z"),
+                    },
+                ],
+            });
+
+            const response = await activity(owner.token, organizationId, projectId);
+
+            expect(response.body).toEqual({
+                lastEvent: {
+                    route: "/users/:id",
+                    method: "GET",
+                    statusCode: 200,
+                    startedAt: "2026-12-06T10:05:00.000Z",
+                },
+            });
+        });
+
+        it("hides another organization's project", async () => {
+            const owner = await signUp("owner@example.com");
+            const stranger = await signUp("stranger@example.com");
+            const organizationId = await createOrganization(owner, "Acme");
+            const projectId = await createProject(owner, organizationId, "checkout-api");
+
+            const response = await activity(stranger.token, organizationId, projectId);
+
+            expect(response.status).toBe(404);
+        });
     });
 });

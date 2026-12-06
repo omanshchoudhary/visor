@@ -41,6 +41,15 @@ export const getProject: RequestHandler<ProjectParams> = async (req, res) => {
     res.status(200).json(project);
 };
 
+export const getProjectActivity: RequestHandler<ProjectParams> = async (req, res) => {
+    const activity = await projects.getProjectActivity(
+        authenticatedUserId(req),
+        req.params.organizationId,
+        req.params.projectId,
+    );
+    res.status(200).json(activity);
+};
+
 export const updateProject: RequestHandler<ProjectParams> = async (req, res) => {
     const body = projectSchema.parse(req.body);
     const project = await projects.updateProject(
