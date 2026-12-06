@@ -1,7 +1,7 @@
 import express, { type Express } from "express";
 import type { Server } from "node:http";
 import request from "supertest";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RequestEvent } from "@visorhq/contract";
 
@@ -112,5 +112,96 @@ describe("visor", () => {
         expect(first.status).toBe(200);
         expect(second.status).toBe(200);
         await expect(middleware.close()).resolves.toBeUndefined();
+    });
+});
+
+describe("visor on shutdown", () => {
+    let saved: NodeJS.SignalsListener[] = [];
+
+    // the test runner has its own SIGTERM listeners, take them out so counts are ours
+    beforeEach(() => {
+        saved = process.listeners("SIGTERM");
+        process.removeAllListeners("SIGTERM");
+    });
+
+    afterEach(() => {
+        process.removeAllListeners("SIGTERM");
+        for (const listener of saved) process.on("SIGTERM", listener);
+        vi.restoreAllMocks();
+    });
+
+    async function queued(target: { url: string }) {
+        const app = express();
+        const middleware = visor({
+            url: target.url,
+            key: "visor_ingest_abc",
+            batchSize: 50,
+            flushIntervalMs: 60_000,
+        });
+
+        app.use(middleware);
+        app.get("/health", (_req, res) => {
+            res.sendStatus(200);
+        });
+        await request(app).get("/health");
+
+        return middleware;
+    }
+
+    it("sends what is queued and re-raises the signal when the host has no handler", async () => {
+        const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+        const target = await receiver();
+        await queued(target);
+
+        process.emit("SIGTERM", "SIGTERM");
+
+        await vi.waitFor(() => {
+            expect(kill).toHaveBeenCalledWith(process.pid, "SIGTERM");
+        });
+        expect(target.batches.flat()).toHaveLength(1);
+    });
+
+    it("sends what is queued and leaves the exit to the host handler", async () => {
+        const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+        const target = await receiver();
+        process.on("SIGTERM", () => undefined);
+        await queued(target);
+
+        process.emit("SIGTERM", "SIGTERM");
+
+        await vi.waitFor(() => {
+            expect(target.batches.flat()).toHaveLength(1);
+        });
+        expect(kill).not.toHaveBeenCalled();
+    });
+
+    it("gives up on a hung visor and still exits", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+        const hung = express();
+        hung.post("/api/ingest", () => undefined);
+        const url = await listen(hung);
+        await queued({ url });
+
+        process.emit("SIGTERM", "SIGTERM");
+        await vi.advanceTimersByTimeAsync(2000);
+        vi.useRealTimers();
+
+        expect(kill).toHaveBeenCalledWith(process.pid, "SIGTERM");
+    });
+
+    it("stops listening once closed", async () => {
+        const middleware = await queued(await receiver());
+        expect(process.listenerCount("SIGTERM")).toBe(1);
+
+        await middleware.close();
+
+        expect(process.listenerCount("SIGTERM")).toBe(0);
+    });
+
+    it("adds no listener when flushOnExit is off", () => {
+        visor({ url: "http://127.0.0.1:1", key: "visor_ingest_abc", flushOnExit: false });
+
+        expect(process.listenerCount("SIGTERM")).toBe(0);
     });
 });

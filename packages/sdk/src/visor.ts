@@ -12,7 +12,11 @@ export type VisorOptions = {
     flushIntervalMs?: number; // default 5000
     maxRetries?: number; // default 3
     onError?: (error: Error) => void; // called once per outage
+    flushOnExit?: boolean; // default true, sends what is queued on SIGTERM or SIGINT
 };
+
+const SHUTDOWN_SIGNALS = ["SIGTERM", "SIGINT"] as const;
+const SHUTDOWN_TIMEOUT_MS = 2000;
 
 export type Visor = RequestHandler & {
     close: () => Promise<void>;
@@ -37,5 +41,31 @@ export function visor(options: VisorOptions): Visor {
         },
     });
 
-    return Object.assign(middleware, { close: () => queue.close() });
+    function onSignal(signal: NodeJS.Signals): void {
+        stopListening();
+        // our listener replaced node's default exit, so exit ourselves unless the host handles it
+        const hostHandles = process.listenerCount(signal) > 0;
+
+        void Promise.race([
+            queue.close(),
+            new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS).unref()),
+        ]).finally(() => {
+            if (!hostHandles) process.kill(process.pid, signal);
+        });
+    }
+
+    function stopListening(): void {
+        for (const signal of SHUTDOWN_SIGNALS) process.off(signal, onSignal);
+    }
+
+    if (options.flushOnExit ?? true) {
+        for (const signal of SHUTDOWN_SIGNALS) process.on(signal, onSignal);
+    }
+
+    return Object.assign(middleware, {
+        close: () => {
+            stopListening();
+            return queue.close();
+        },
+    });
 }
