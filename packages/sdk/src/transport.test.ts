@@ -56,8 +56,22 @@ describe("createTransport", () => {
         );
         expect(JSON.parse((calls[0]?.init.body as string) ?? "")).toEqual({
             version: EVENT_CONTRACT_VERSION,
+            sentAt: expect.any(Number) as number,
             events,
         });
+    });
+
+    it("stamps every attempt with its own send time", async () => {
+        vi.spyOn(Date, "now").mockReturnValueOnce(1000).mockReturnValueOnce(2000);
+        const { send, calls } = setUp([response(500), response(202)]);
+
+        await send(events);
+        vi.restoreAllMocks();
+
+        const sentAt = calls.map(
+            (call) => (JSON.parse(call.init.body as string) as { sentAt: number }).sentAt,
+        );
+        expect(sentAt).toEqual([1000, 2000]);
     });
 
     it("aborts a request that hangs", async () => {

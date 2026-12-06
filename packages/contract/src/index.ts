@@ -11,5 +11,6 @@ export type RequestEvent = {
 
 export type IngestBatch = {
     version: typeof EVENT_CONTRACT_VERSION;
+    sentAt: number; // epoch ms on the host clock, stamped per attempt so the server can measure skew
     events: RequestEvent[];
 };

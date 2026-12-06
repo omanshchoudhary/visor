@@ -28,11 +28,15 @@ export function createTransport(options: TransportOptions): SendBatch {
     let failing = false;
 
     return async (events) => {
-        const batch: IngestBatch = { version: EVENT_CONTRACT_VERSION, events };
-
         for (let attempt = 0; ; attempt += 1) {
             let error: Error | undefined;
             let retryable = true;
+            // fresh on every retry, so time spent waiting never looks like a wrong clock
+            const batch: IngestBatch = {
+                version: EVENT_CONTRACT_VERSION,
+                sentAt: Date.now(),
+                events,
+            };
 
             try {
                 const response = await fetchImpl(`${options.url}/api/ingest`, {
