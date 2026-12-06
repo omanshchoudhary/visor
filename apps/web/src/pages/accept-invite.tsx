@@ -3,10 +3,11 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
 import { Wordmark } from "@visorhq/ui";
 
-import { ApiError, api } from "../api/client.ts";
+import { api } from "../api/client.ts";
 import type { Organization } from "../api/organizations.ts";
 import { useAuth } from "../auth/context.ts";
 import { PageSpinner } from "../components/spinner.tsx";
+import { errorMessage } from "../components/ui.ts";
 
 export function AcceptInvite() {
     const { user, isLoading } = useAuth();
@@ -42,7 +43,7 @@ export function AcceptInvite() {
             const organization = await api.post<Organization>("/invites/accept", { token });
             await navigate(`/orgs/${organization.id}`, { replace: true });
         } catch (caught) {
-            setError(caught instanceof ApiError ? caught.message : "Something went wrong");
+            setError(errorMessage(caught));
             setSubmitting(false);
         }
     }

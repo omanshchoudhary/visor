@@ -4,7 +4,6 @@ import { Link, useParams } from "react-router";
 
 import { Label } from "@visorhq/ui";
 
-import { ApiError } from "../api/client.ts";
 import {
     createInvite,
     getOrganization,
@@ -16,13 +15,7 @@ import type { Invite, Member, Organization, Role } from "../api/organizations.ts
 import { createProject, listProjects } from "../api/projects.ts";
 import type { Project } from "../api/projects.ts";
 import { Spinner } from "../components/spinner.tsx";
-
-const field =
-    "border border-line bg-surface px-3.5 py-2.5 text-sm text-fg outline-none placeholder:text-muted focus:border-line-strong";
-
-function message(caught: unknown): string {
-    return caught instanceof ApiError ? caught.message : "Something went wrong";
-}
+import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 type CreateProjectProps = {
     organizationId: string;
@@ -44,7 +37,7 @@ function CreateProject({ organizationId, onCreated, hideLabel = false }: CreateP
             onCreated(await createProject(organizationId, name.trim()));
             setName("");
         } catch (caught) {
-            setError(message(caught));
+            setError(errorMessage(caught));
         } finally {
             setSubmitting(false);
         }
@@ -66,7 +59,7 @@ function CreateProject({ organizationId, onCreated, hideLabel = false }: CreateP
                     placeholder="shop-api"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    className={field}
+                    className={FIELD_CLASS}
                 />
             </div>
             {error === undefined ? null : (
@@ -105,7 +98,7 @@ function InviteMember({ organizationId, onInvited }: InviteMemberProps) {
             onInvited(await createInvite(organizationId, email.trim(), role));
             setEmail("");
         } catch (caught) {
-            setError(message(caught));
+            setError(errorMessage(caught));
         } finally {
             setSubmitting(false);
         }
@@ -127,7 +120,7 @@ function InviteMember({ organizationId, onInvited }: InviteMemberProps) {
                     placeholder="teammate@company.com"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    className={field}
+                    className={FIELD_CLASS}
                 />
             </div>
             <div className="flex flex-col gap-2">
@@ -147,7 +140,7 @@ function InviteMember({ organizationId, onInvited }: InviteMemberProps) {
                             setRole(selected);
                         }
                     }}
-                    className={field}
+                    className={FIELD_CLASS}
                 >
                     <option value="MEMBER">Member</option>
                     <option value="ADMIN">Admin</option>
@@ -185,14 +178,12 @@ export function OrganizationPage() {
         { organizationId: string; message: string } | undefined
     >(undefined);
     const [revokingInviteIds, setRevokingInviteIds] = useState<string[]>([]);
-    const [now, setNow] = useState(0);
+    const [now, setNow] = useState(() => Date.now());
 
     useEffect(() => {
-        const timeout = window.setTimeout(() => setNow(Date.now()), 0);
         const interval = window.setInterval(() => setNow(Date.now()), 60_000);
 
         return () => {
-            window.clearTimeout(timeout);
             window.clearInterval(interval);
         };
     }, []);
@@ -232,7 +223,7 @@ export function OrganizationPage() {
                 }
             } catch (caught) {
                 if (!ignore) {
-                    setError({ organizationId: id, message: message(caught) });
+                    setError({ organizationId: id, message: errorMessage(caught) });
                 }
             }
         }
@@ -269,7 +260,7 @@ export function OrganizationPage() {
             await revokeInvite(organizationId, inviteId);
             setInvites((current) => current?.filter((invite) => invite.id !== inviteId));
         } catch (caught) {
-            setInviteError({ organizationId, message: message(caught) });
+            setInviteError({ organizationId, message: errorMessage(caught) });
         } finally {
             setRevokingInviteIds((current) => current.filter((id) => id !== inviteId));
         }
@@ -309,7 +300,11 @@ export function OrganizationPage() {
                     <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
                         No projects yet. A project is one API, and it gets its own ingest key.
                     </p>
-                    <CreateProject organizationId={organizationId} onCreated={onCreated} />
+                    <CreateProject
+                        key={organizationId}
+                        organizationId={organizationId}
+                        onCreated={onCreated}
+                    />
                 </div>
             ) : (
                 <>
@@ -337,6 +332,7 @@ export function OrganizationPage() {
                     <div className="flex flex-col gap-4">
                         <Label>New project</Label>
                         <CreateProject
+                            key={organizationId}
                             organizationId={organizationId}
                             onCreated={onCreated}
                             hideLabel

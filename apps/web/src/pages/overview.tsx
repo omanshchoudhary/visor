@@ -4,17 +4,10 @@ import { Link } from "react-router";
 
 import { Label } from "@visorhq/ui";
 
-import { ApiError } from "../api/client.ts";
 import { createOrganization, listOrganizations } from "../api/organizations.ts";
 import type { Organization } from "../api/organizations.ts";
 import { Spinner } from "../components/spinner.tsx";
-
-const field =
-    "border border-line bg-surface px-3.5 py-2.5 text-sm text-fg outline-none placeholder:text-muted focus:border-line-strong";
-
-function message(caught: unknown): string {
-    return caught instanceof ApiError ? caught.message : "Something went wrong";
-}
+import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 type CreateOrganizationProps = {
     onCreated: (created: Organization) => void;
@@ -35,7 +28,7 @@ function CreateOrganization({ onCreated, hideLabel = false }: CreateOrganization
             onCreated(await createOrganization(name.trim()));
             setName("");
         } catch (caught) {
-            setError(message(caught));
+            setError(errorMessage(caught));
         } finally {
             setSubmitting(false);
         }
@@ -57,7 +50,7 @@ function CreateOrganization({ onCreated, hideLabel = false }: CreateOrganization
                     placeholder="Acme"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    className={field}
+                    className={FIELD_CLASS}
                 />
             </div>
             {error === undefined ? null : (
@@ -91,7 +84,7 @@ export function Overview() {
                 }
             } catch (caught) {
                 if (!ignore) {
-                    setError(message(caught));
+                    setError(errorMessage(caught));
                 }
             }
         }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Command, Label, cx } from "@visorhq/ui";
@@ -24,31 +24,37 @@ function useActivity(organizationId: string, projectId: string) {
 
     useEffect(() => {
         let ignore = false;
+        let inFlight = false;
         let live = false;
         // only celebrate when the switch happens in front of the user, not on every visit
         let sawWaiting = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
 
         async function poll() {
+            if (inFlight) return;
+            inFlight = true;
             clearTimeout(timer);
 
-            if (document.visibilityState === "visible") {
-                try {
-                    const next = await getProjectActivity(organizationId, projectId);
-                    if (ignore) return;
-                    live = next.lastEvent !== null;
-                    if (!live) sawWaiting = true;
-                    if (live && sawWaiting) setJustArrived(true);
-                    setActivity(next);
-                    setFailed(false);
-                } catch {
-                    if (ignore) return;
-                    setFailed(true);
+            try {
+                if (document.visibilityState === "visible") {
+                    try {
+                        const next = await getProjectActivity(organizationId, projectId);
+                        if (ignore) return;
+                        live = next.lastEvent !== null;
+                        if (!live) sawWaiting = true;
+                        if (live && sawWaiting) setJustArrived(true);
+                        setActivity(next);
+                        setFailed(false);
+                    } catch {
+                        if (ignore) return;
+                        setFailed(true);
+                    }
                 }
-            }
-
-            if (!ignore) {
-                timer = setTimeout(() => void poll(), live ? LIVE_POLL_MS : WAITING_POLL_MS);
+            } finally {
+                inFlight = false;
+                if (!ignore) {
+                    timer = setTimeout(() => void poll(), live ? LIVE_POLL_MS : WAITING_POLL_MS);
+                }
             }
         }
 
@@ -99,12 +105,16 @@ function Beacon({ live }: { live: boolean }) {
 
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
     const [copied, setCopied] = useState(false);
+    const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    useEffect(() => () => clearTimeout(timerRef.current), []);
 
     async function copy() {
         try {
             await navigator.clipboard.writeText(text);
             setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
+            clearTimeout(timerRef.current);
+            timerRef.current = setTimeout(() => setCopied(false), 1500);
         } catch {
             setCopied(false);
         }

@@ -4,10 +4,8 @@ import { Link, useLocation, useNavigate } from "react-router";
 
 import { Wordmark } from "@visorhq/ui";
 
-import { ApiError, api } from "../api/client.ts";
-
-const field =
-    "border border-line bg-surface px-3.5 py-2.5 text-sm text-fg outline-none placeholder:text-muted focus:border-line-strong";
+import { api } from "../api/client.ts";
+import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 export function ResetPassword() {
     const location = useLocation();
@@ -31,7 +29,7 @@ export function ResetPassword() {
             await api.post("/auth/reset-password", { token, password });
             await navigate("/login", { replace: true, state: { reset: true } });
         } catch (caught) {
-            setError(caught instanceof ApiError ? caught.message : "Something went wrong");
+            setError(errorMessage(caught));
             setSubmitting(false);
         }
     }
@@ -64,7 +62,7 @@ export function ResetPassword() {
                                 minLength={8}
                                 value={password}
                                 onChange={(event) => setPassword(event.target.value)}
-                                className={field}
+                                className={FIELD_CLASS}
                             />
                             <span className="text-xs text-muted">At least 8 characters.</span>
                         </div>

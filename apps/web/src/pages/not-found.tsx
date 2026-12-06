@@ -2,10 +2,12 @@ import { Link } from "react-router";
 
 export function NotFound() {
     return (
-        <main style={{ padding: "2rem", fontFamily: "sans-serif" }}>
-            <h1>Not found</h1>
-            <p>
-                <Link to="/">Back to the dashboard</Link>
+        <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-bg px-6 text-fg">
+            <h1 className="font-display text-2xl font-medium">Not found</h1>
+            <p className="text-[13px] text-fg-2">
+                <Link to="/" className="text-accent underline-offset-4 hover:underline">
+                    Back to the dashboard
+                </Link>
             </p>
         </main>
     );

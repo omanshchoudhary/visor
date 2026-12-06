@@ -4,11 +4,9 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
 import { Wordmark } from "@visorhq/ui";
 
-import { ApiError, api } from "../api/client.ts";
+import { api } from "../api/client.ts";
 import { useAuth } from "../auth/context.ts";
-
-const field =
-    "border border-line bg-surface px-3.5 py-2.5 text-sm text-fg outline-none placeholder:text-muted focus:border-line-strong";
+import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 export function Register() {
     const { user, login } = useAuth();
@@ -39,7 +37,7 @@ export function Register() {
             await login(email, password);
             await navigate(from, { replace: true });
         } catch (caught) {
-            setError(caught instanceof ApiError ? caught.message : "Something went wrong");
+            setError(errorMessage(caught));
             setSubmitting(false);
         }
     }
@@ -63,7 +61,7 @@ export function Register() {
                             required
                             value={name}
                             onChange={(event) => setName(event.target.value)}
-                            className={field}
+                            className={FIELD_CLASS}
                         />
                     </div>
                     <div className="flex flex-col gap-2">
@@ -77,7 +75,7 @@ export function Register() {
                             required
                             value={email}
                             onChange={(event) => setEmail(event.target.value)}
-                            className={field}
+                            className={FIELD_CLASS}
                         />
                     </div>
                     <div className="flex flex-col gap-2">
@@ -92,7 +90,7 @@ export function Register() {
                             minLength={8}
                             value={password}
                             onChange={(event) => setPassword(event.target.value)}
-                            className={field}
+                            className={FIELD_CLASS}
                         />
                         <span className="text-xs text-muted">At least 8 characters.</span>
                     </div>

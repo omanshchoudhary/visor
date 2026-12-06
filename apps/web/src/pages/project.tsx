@@ -6,18 +6,11 @@ import { Label } from "@visorhq/ui";
 
 import { createApiKey, listApiKeys, revokeApiKey } from "../api/api-keys.ts";
 import type { ApiKey, ApiKeyType, CreatedApiKey } from "../api/api-keys.ts";
-import { ApiError } from "../api/client.ts";
 import { getProject } from "../api/projects.ts";
 import type { Project } from "../api/projects.ts";
 import { ProjectActivity } from "../components/project-activity.tsx";
 import { Spinner } from "../components/spinner.tsx";
-
-const field =
-    "border border-line bg-surface px-3.5 py-2.5 text-sm text-fg outline-none placeholder:text-muted focus:border-line-strong";
-
-function message(caught: unknown): string {
-    return caught instanceof ApiError ? caught.message : "Something went wrong";
-}
+import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 function formatDate(value: string | null): string {
     return value === null ? "never" : new Date(value).toLocaleDateString();
@@ -27,8 +20,12 @@ function RevealedKey({ created, onDismiss }: { created: CreatedApiKey; onDismiss
     const [copied, setCopied] = useState(false);
 
     async function copy() {
-        await navigator.clipboard.writeText(created.key);
-        setCopied(true);
+        try {
+            await navigator.clipboard.writeText(created.key);
+            setCopied(true);
+        } catch {
+            setCopied(false);
+        }
     }
 
     return (
@@ -84,7 +81,7 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
             onCreated(await createApiKey(organizationId, projectId, name.trim(), type));
             setName("");
         } catch (caught) {
-            setError(message(caught));
+            setError(errorMessage(caught));
         } finally {
             setSubmitting(false);
         }
@@ -106,7 +103,7 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
                     placeholder="production"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    className={field}
+                    className={FIELD_CLASS}
                 />
             </div>
             <div className="flex flex-col gap-2">
@@ -117,7 +114,7 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
                     id="key-type"
                     value={type}
                     onChange={(event) => setType(event.target.value as ApiKeyType)}
-                    className={field}
+                    className={FIELD_CLASS}
                 >
                     <option value="INGEST">Ingest — write only, for the SDK</option>
                     <option value="READ">Read — read only, for MCP</option>
@@ -205,16 +202,33 @@ export function ProjectPage() {
         projectId: string;
     }>();
 
+    if (organizationId === undefined || projectId === undefined) {
+        return null;
+    }
+
+    return (
+        <ProjectPageContent
+            key={`${organizationId}:${projectId}`}
+            organizationId={organizationId}
+            projectId={projectId}
+        />
+    );
+}
+
+function ProjectPageContent({
+    organizationId,
+    projectId,
+}: {
+    organizationId: string;
+    projectId: string;
+}) {
     const [project, setProject] = useState<Project | undefined>(undefined);
     const [keys, setKeys] = useState<ApiKey[] | undefined>(undefined);
     const [created, setCreated] = useState<CreatedApiKey | undefined>(undefined);
     const [error, setError] = useState<string | undefined>(undefined);
+    const [revokeError, setRevokeError] = useState<string | undefined>(undefined);
 
     useEffect(() => {
-        if (organizationId === undefined || projectId === undefined) {
-            return;
-        }
-
         let ignore = false;
 
         async function load(orgId: string, id: string) {
@@ -226,10 +240,11 @@ export function ProjectPage() {
                 if (!ignore) {
                     setProject(found);
                     setKeys(list);
+                    setError(undefined);
                 }
             } catch (caught) {
                 if (!ignore) {
-                    setError(message(caught));
+                    setError(errorMessage(caught));
                 }
             }
         }
@@ -247,10 +262,7 @@ export function ProjectPage() {
     }
 
     async function onRevoke(apiKeyId: string) {
-        if (organizationId === undefined || projectId === undefined) {
-            return;
-        }
-
+        setRevokeError(undefined);
         try {
             await revokeApiKey(organizationId, projectId, apiKeyId);
             setKeys((current) =>
@@ -259,7 +271,7 @@ export function ProjectPage() {
                 ),
             );
         } catch (caught) {
-            setError(message(caught));
+            setRevokeError(errorMessage(caught));
         }
     }
 
@@ -277,6 +289,11 @@ export function ProjectPage() {
 
     return (
         <section className="flex flex-col gap-10">
+            {revokeError !== undefined && (
+                <p role="alert" className="text-[13px] text-critical">
+                    {revokeError}
+                </p>
+            )}
             <div className="flex flex-col gap-3">
                 <Label>Project</Label>
                 <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] text-fg">

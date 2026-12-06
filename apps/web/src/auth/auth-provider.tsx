@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import { api, setAccessToken } from "../api/client.ts";
@@ -18,7 +18,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 const me = await api.get<User>("/users/me");
                 if (!ignore) setUser(me);
             } catch {
-                setAccessToken(undefined);
+                if (!ignore) setAccessToken(undefined);
             } finally {
                 if (!ignore) setIsLoading(false);
             }
@@ -30,27 +30,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
-    async function login(email: string, password: string) {
+    const login = useCallback(async (email: string, password: string) => {
         const body = await api.post<{ user: User; accessToken: string }>("/auth/login", {
             email,
             password,
         });
         setAccessToken(body.accessToken);
         setUser(body.user);
-    }
+    }, []);
 
-    async function logout() {
+    const logout = useCallback(async () => {
         try {
             await api.post("/auth/logout");
         } finally {
             setAccessToken(undefined);
             setUser(null);
         }
-    }
+    }, []);
 
-    return (
-        <AuthContext.Provider value={{ user, isLoading, login, logout }}>
-            {children}
-        </AuthContext.Provider>
+    const value = useMemo(
+        () => ({ user, isLoading, login, logout }),
+        [user, isLoading, login, logout],
     );
+
+    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -13,9 +13,11 @@ type Method = "GET" | "POST" | "PATCH" | "DELETE";
 const BASE = "/api";
 
 let accessToken: string | undefined;
+let tokenVersion = 0;
 let refreshing: Promise<boolean> | undefined;
 
 export function setAccessToken(token: string | undefined): void {
+    tokenVersion += 1;
     accessToken = token;
 }
 
@@ -37,15 +39,20 @@ function request(method: Method, path: string, body?: unknown): Promise<Response
 
 async function refreshAccessToken(): Promise<boolean> {
     refreshing ??= (async () => {
+        const version = tokenVersion;
         const response = await fetch(`${BASE}/auth/refresh`, { method: "POST" });
 
         if (!response.ok) {
-            accessToken = undefined;
+            if (tokenVersion === version) {
+                accessToken = undefined;
+            }
             return false;
         }
 
         const body = (await response.json()) as { accessToken: string };
-        accessToken = body.accessToken;
+        if (tokenVersion === version) {
+            accessToken = body.accessToken;
+        }
         return true;
     })().finally(() => {
         refreshing = undefined;
