@@ -18,3 +18,19 @@ export function createProject(organizationId: string, name: string): Promise<Pro
 export function getProject(organizationId: string, projectId: string): Promise<Project> {
     return api.get<Project>(`/orgs/${organizationId}/projects/${projectId}`);
 }
+
+export type ProjectActivity = {
+    lastEvent: {
+        route: string;
+        method: string;
+        statusCode: number;
+        startedAt: string;
+    } | null;
+};
+
+export function getProjectActivity(
+    organizationId: string,
+    projectId: string,
+): Promise<ProjectActivity> {
+    return api.get<ProjectActivity>(`/orgs/${organizationId}/projects/${projectId}/activity`);
+}

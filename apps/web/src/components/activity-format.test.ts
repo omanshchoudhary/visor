@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+
+import { envLine, middlewareSnippet, statusTone, timeAgo } from "./activity-format.ts";
+
+describe("statusTone", () => {
+    it("colours by status class", () => {
+        expect(statusTone(200)).toBe("good");
+        expect(statusTone(304)).toBe("good");
+        expect(statusTone(404)).toBe("warning");
+        expect(statusTone(503)).toBe("critical");
+    });
+});
+
+describe("timeAgo", () => {
+    const at = "2026-12-06T10:00:00.000Z";
+    const base = new Date(at).getTime();
+
+    it("says just now for the first few seconds", () => {
+        expect(timeAgo(at, base + 3000)).toBe("just now");
+    });
+
+    it("steps up through seconds, minutes, hours and days", () => {
+        expect(timeAgo(at, base + 42_000)).toBe("42s ago");
+        expect(timeAgo(at, base + 5 * 60_000)).toBe("5m ago");
+        expect(timeAgo(at, base + 3 * 3_600_000)).toBe("3h ago");
+        expect(timeAgo(at, base + 2 * 86_400_000)).toBe("2d ago");
+    });
+
+    it("treats a time slightly ahead of the browser clock as just now", () => {
+        expect(timeAgo(at, base - 2000)).toBe("just now");
+    });
+});
+
+describe("middlewareSnippet", () => {
+    it("points the sdk at this visor and reads the key from env", () => {
+        const snippet = middlewareSnippet("https://visor.example.com");
+
+        expect(snippet).toContain(`url: "https://visor.example.com"`);
+        expect(snippet).toContain("key: process.env.VISOR_INGEST_KEY");
+    });
+});
+
+describe("envLine", () => {
+    it("fills in a key that was just created", () => {
+        expect(envLine("visor_ingest_abc")).toBe("VISOR_INGEST_KEY=visor_ingest_abc");
+    });
+
+    it("leaves a placeholder otherwise", () => {
+        expect(envLine(undefined)).toBe("VISOR_INGEST_KEY=<your ingest key>");
+    });
+});

@@ -9,6 +9,7 @@ import type { ApiKey, ApiKeyType, CreatedApiKey } from "../api/api-keys.ts";
 import { ApiError } from "../api/client.ts";
 import { getProject } from "../api/projects.ts";
 import type { Project } from "../api/projects.ts";
+import { ProjectActivity } from "../components/project-activity.tsx";
 import { Spinner } from "../components/spinner.tsx";
 
 const field =
@@ -290,6 +291,12 @@ export function ProjectPage() {
                     }}
                 />
             )}
+            <ProjectActivity
+                organizationId={organizationId ?? ""}
+                projectId={projectId ?? ""}
+                hasIngestKey={keys.some((key) => key.type === "INGEST" && key.revokedAt === null)}
+                revealedKey={created?.type === "INGEST" ? created.key : undefined}
+            />
             {keys.length === 0 ? (
                 <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
                     No keys yet. An ingest key lets the SDK send events. A read key lets MCP read

@@ -1,0 +1,38 @@
+export type StatusTone = "good" | "warning" | "critical";
+
+export function statusTone(statusCode: number): StatusTone {
+    if (statusCode >= 500) return "critical";
+    if (statusCode >= 400) return "warning";
+
+    return "good";
+}
+
+export function timeAgo(at: string, now: number): string {
+    const seconds = Math.max(0, Math.round((now - new Date(at).getTime()) / 1000));
+
+    if (seconds < 5) return "just now";
+    if (seconds < 60) return `${seconds}s ago`;
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
+    if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ago`;
+
+    return `${Math.floor(seconds / 86_400)}d ago`;
+}
+
+export const KEY_ENV = "VISOR_INGEST_KEY";
+
+export function middlewareSnippet(url: string): string {
+    return [
+        `import { visor } from "@visorhq/node";`,
+        ``,
+        `app.use(`,
+        `    visor({`,
+        `        url: "${url}",`,
+        `        key: process.env.${KEY_ENV},`,
+        `    }),`,
+        `);`,
+    ].join("\n");
+}
+
+export function envLine(key: string | undefined): string {
+    return `${KEY_ENV}=${key ?? "<your ingest key>"}`;
+}
