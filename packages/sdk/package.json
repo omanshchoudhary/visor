@@ -24,7 +24,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsdown"
+    "build": "tsdown",
+    "bench": "tsdown && node bench/kill.ts"
   },
   "engines": {
     "node": ">=22"

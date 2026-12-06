@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/contract" },
     { "path": "packages/sdk" },
+    { "path": "packages/sdk/bench" },
     { "path": "packages/mcp" },
     { "path": "packages/ui" },
     { "path": "apps/server" },

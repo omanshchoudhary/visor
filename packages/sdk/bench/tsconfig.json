@@ -1,0 +1,16 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../build/bench",
+    "rewriteRelativeImportExtensions": false,
+    "allowImportingTsExtensions": true,
+    "emitDeclarationOnly": true
+  },
+  "include": ["."],
+  "references": [
+    {
+      "path": ".."
+    }
+  ]
+}
