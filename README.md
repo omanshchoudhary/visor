@@ -63,6 +63,8 @@ There is no daily event limit unless you set one. `INGEST_DAILY_EVENT_LIMIT` cap
 
 Old data is deleted every hour in small batches: raw events and minute rollups after 7 days, hour rollups after 90 days and day rollups after 365 days. Change them with `RETENTION_EVENTS_DAYS`, `RETENTION_MINUTES_DAYS`, `RETENTION_HOURS_DAYS` and `RETENTION_DAYS_DAYS`.
 
+Latency is stored as a histogram of 17 bands that double in width, so p50, p95 and p99 stay correct over any range: merging minutes into hours and days is exact, never an average of percentiles. A reported percentile is the upper edge of its band, so it is never below the true value and always less than twice it (anything under 1 ms reports 1 ms, and anything over 32.8 s reports 32.8 s while the max keeps the real value). Tests check this against percentiles computed from raw events.
+
 ## Repository layout
 
 | Path | What it is |
