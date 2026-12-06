@@ -36,11 +36,16 @@ function event(overrides: Partial<RequestEvent> = {}): RequestEvent {
     };
 }
 
-function send(key: string, events: RequestEvent[], version = EVENT_CONTRACT_VERSION) {
+function send(
+    key: string,
+    events: RequestEvent[],
+    version = EVENT_CONTRACT_VERSION,
+    sentAt?: number,
+) {
     return request(app)
         .post("/api/ingest")
         .set("Authorization", `Bearer ${key}`)
-        .send({ version, events });
+        .send({ version, sentAt, events });
 }
 
 describe("POST /api/ingest", () => {
@@ -126,6 +131,38 @@ describe("POST /api/ingest", () => {
         const stored = await prisma.event.findFirstOrThrow();
 
         expect(stored.startedAt.getTime()).toBe(slightlyBehind);
+    });
+
+    it("corrects a host clock that is hours off using sentAt", async () => {
+        const { key } = await setUpProject();
+        const skew = 2 * 60 * 60 * 1000;
+        const sentAt = Date.now() + skew;
+
+        await send(key, [event({ startedAt: sentAt - 4000 })], EVENT_CONTRACT_VERSION, sentAt);
+        const stored = await prisma.event.findFirstOrThrow();
+
+        // the 4s the event waited in the queue survives the correction
+        expect(Math.abs(stored.startedAt.getTime() - (Date.now() - 4000))).toBeLessThan(1000);
+    });
+
+    it("corrects a host clock that is behind using sentAt", async () => {
+        const { key } = await setUpProject();
+        const sentAt = Date.now() - 10 * 60 * 1000;
+
+        await send(key, [event({ startedAt: sentAt - 1000 })], EVENT_CONTRACT_VERSION, sentAt);
+        const stored = await prisma.event.findFirstOrThrow();
+
+        expect(Math.abs(stored.startedAt.getTime() - (Date.now() - 1000))).toBeLessThan(1000);
+    });
+
+    it("leaves a small offset alone as network delay", async () => {
+        const { key } = await setUpProject();
+        const startedAt = Date.now() - 2000;
+
+        await send(key, [event({ startedAt })], EVENT_CONTRACT_VERSION, Date.now() - 3000);
+        const stored = await prisma.event.findFirstOrThrow();
+
+        expect(stored.startedAt.getTime()).toBe(startedAt);
     });
 
     it("rejects a read key", async () => {

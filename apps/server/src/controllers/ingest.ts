@@ -19,6 +19,7 @@ const eventSchema = z.object({
 
 const batchSchema = z.object({
     version: z.literal(EVENT_CONTRACT_VERSION),
+    sentAt: z.number().int().positive().optional(), // older sdks never sent it
     events: z.array(eventSchema).min(1).max(MAX_BATCH_SIZE),
 });
 
@@ -30,7 +31,7 @@ export const ingestEvents: RequestHandler = async (req, res) => {
     }
 
     const body = batchSchema.parse(req.body);
-    const result = await storeBatch(key, body.events);
+    const result = await storeBatch(key, body.events, body.sentAt);
 
     res.status(202).json(result);
 };
