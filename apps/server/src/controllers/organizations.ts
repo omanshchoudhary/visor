@@ -16,21 +16,21 @@ type InviteParams = OrganizationParams & {
     inviteId: string;
 };
 
-const createOrganizationSchema = z.object({
-    name: z.string().min(1),
+const roleSchema = z.enum(["ADMIN", "MEMBER", "VIEWER"]);
+const organizationSchema = z.object({
+    name: z.string().trim().min(1),
 });
 
-const updateOrganizationSchema = z.object({
-    name: z.string().min(1),
-});
+const createOrganizationSchema = organizationSchema;
+const updateOrganizationSchema = organizationSchema;
 
 const updateMemberRoleSchema = z.object({
-    role: z.enum(["ADMIN", "MEMBER", "VIEWER"]),
+    role: roleSchema,
 });
 
 const createInviteSchema = z.object({
     email: z.email(),
-    role: z.enum(["ADMIN", "MEMBER", "VIEWER"]),
+    role: roleSchema,
 });
 
 const acceptInviteSchema = z.object({

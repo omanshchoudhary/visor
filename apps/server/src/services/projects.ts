@@ -1,7 +1,7 @@
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
-import { Prisma } from "../generated/prisma/client.ts";
 import { requireMembership } from "./access.ts";
+import { throwIfConflict, throwIfNotFound } from "./helpers.ts";
 
 export type ProjectSummary = {
     id: string;
@@ -43,10 +43,7 @@ export async function requireProject(
 }
 
 function asTakenName(error: unknown): never {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new HttpError(409, "Project name already taken");
-    }
-    throw error;
+    throwIfConflict(error, "Project name already taken");
 }
 
 export async function createProject(
@@ -132,6 +129,7 @@ export async function updateProject(
             select: projectFields,
         });
     } catch (error) {
+        throwIfNotFound(error, "Project not found");
         asTakenName(error);
     }
 }
@@ -144,5 +142,9 @@ export async function deleteProject(
     await requireMembership(actorUserId, organizationId, "ADMIN");
     await requireProject(organizationId, projectId);
 
-    await prisma.project.delete({ where: { id: projectId } });
+    try {
+        await prisma.project.delete({ where: { id: projectId } });
+    } catch (error) {
+        throwIfNotFound(error, "Project not found");
+    }
 }

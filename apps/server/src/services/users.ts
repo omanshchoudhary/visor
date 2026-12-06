@@ -2,6 +2,7 @@ import { hash, verify } from "@node-rs/argon2";
 
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
+import { throwIfNotFound } from "./helpers.ts";
 import { inSerializableTransaction } from "./transactions.ts";
 
 export type UserProfile = {
@@ -37,11 +38,15 @@ export async function updateUserProfile(
     userId: string,
     input: UpdateUserInput,
 ): Promise<UserProfile> {
-    return prisma.user.update({
-        where: { id: userId },
-        data: { name: input.name },
-        select: { id: true, email: true, name: true, createdAt: true },
-    });
+    try {
+        return await prisma.user.update({
+            where: { id: userId },
+            data: { name: input.name },
+            select: { id: true, email: true, name: true, createdAt: true },
+        });
+    } catch (error) {
+        throwIfNotFound(error, "User not found");
+    }
 }
 
 export async function changePassword(userId: string, input: ChangePasswordInput): Promise<void> {
@@ -76,22 +81,28 @@ export async function deleteUser(userId: string): Promise<void> {
             where: { userId, role: "ADMIN" },
             select: { organizationId: true },
         });
+        const orgIds = adminOf.map((membership) => membership.organizationId);
 
-        for (const { organizationId } of adminOf) {
-            const others = await tx.membership.count({
-                where: { organizationId, userId: { not: userId } },
+        if (orgIds.length > 0) {
+            const otherMember = await tx.membership.findFirst({
+                where: { organizationId: { in: orgIds }, userId: { not: userId } },
+                select: { organizationId: true },
             });
 
-            if (others > 0) {
+            if (otherMember !== null) {
                 throw new HttpError(
                     409,
                     "Hand over or delete the organizations you administer first",
                 );
             }
 
-            await tx.organization.delete({ where: { id: organizationId } });
+            await tx.organization.deleteMany({ where: { id: { in: orgIds } } });
         }
 
-        await tx.user.delete({ where: { id: userId } });
+        try {
+            await tx.user.delete({ where: { id: userId } });
+        } catch (error) {
+            throwIfNotFound(error, "User not found");
+        }
     });
 }

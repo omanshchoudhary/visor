@@ -14,7 +14,7 @@ type ApiKeyParams = ProjectParams & {
 };
 
 const createApiKeySchema = z.object({
-    name: z.string().min(1),
+    name: z.string().trim().min(1),
     type: z.enum(["INGEST", "READ"]),
 });
 

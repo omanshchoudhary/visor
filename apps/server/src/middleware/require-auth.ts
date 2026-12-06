@@ -3,6 +3,7 @@ import { errors, jwtVerify } from "jose";
 
 import { config } from "../config.ts";
 import { HttpError } from "../errors.ts";
+import { bearerToken } from "../http.ts";
 
 const authSecret = new TextEncoder().encode(config.AUTH_SECRET);
 
@@ -15,8 +16,8 @@ export function authenticatedUserId(req: Request): string {
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
     try {
-        const [scheme, token] = req.headers.authorization?.split(" ") ?? [];
-        if (scheme?.toLowerCase() !== "bearer" || !token) {
+        const token = bearerToken(req.headers.authorization);
+        if (!token) {
             throw new HttpError(401, "Invalid request!");
         }
 

@@ -3,6 +3,7 @@ import { HttpError } from "../errors.ts";
 import type { Role } from "../generated/prisma/client.ts";
 import { config } from "../config.ts";
 import { requireMembership } from "./access.ts";
+import { normalizeEmail, throwIfNotFound } from "./helpers.ts";
 import { sendMail } from "./mailer.ts";
 import { hashToken, randomToken } from "./tokens.ts";
 import { inSerializableTransaction } from "./transactions.ts";
@@ -91,17 +92,19 @@ export async function getOrganization(
     actorUserId: string,
     organizationId: string,
 ): Promise<OrganizationSummary> {
-    const role = await requireMembership(actorUserId, organizationId, "VIEWER");
-    const organization = await prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: { id: true, name: true, createdAt: true },
+    const membership = await prisma.membership.findUnique({
+        where: { userId_organizationId: { userId: actorUserId, organizationId } },
+        select: {
+            role: true,
+            organization: { select: { id: true, name: true, createdAt: true } },
+        },
     });
 
-    if (organization === null) {
+    if (membership === null) {
         throw new HttpError(404, "Organization not found");
     }
 
-    return { ...organization, role };
+    return { ...membership.organization, role: membership.role };
 }
 
 // admin renames the org
@@ -111,13 +114,17 @@ export async function updateOrganization(
     input: UpdateOrganizationInput,
 ): Promise<OrganizationSummary> {
     const role = await requireMembership(actorUserId, organizationId, "ADMIN");
-    const organization = await prisma.organization.update({
-        where: { id: organizationId },
-        data: { name: input.name },
-        select: { id: true, name: true, createdAt: true },
-    });
+    try {
+        const organization = await prisma.organization.update({
+            where: { id: organizationId },
+            data: { name: input.name },
+            select: { id: true, name: true, createdAt: true },
+        });
 
-    return { ...organization, role };
+        return { ...organization, role };
+    } catch (error) {
+        throwIfNotFound(error, "Organization not found");
+    }
 }
 
 // admin deletes the org; memberships, projects, keys, and invites cascade
@@ -126,7 +133,11 @@ export async function deleteOrganization(
     organizationId: string,
 ): Promise<void> {
     await requireMembership(actorUserId, organizationId, "ADMIN");
-    await prisma.organization.delete({ where: { id: organizationId } });
+    try {
+        await prisma.organization.delete({ where: { id: organizationId } });
+    } catch (error) {
+        throwIfNotFound(error, "Organization not found");
+    }
 }
 
 export async function listMembers(
@@ -155,6 +166,20 @@ export async function listMembers(
     }));
 }
 
+async function ensureNotLastAdmin(
+    tx: { membership: typeof prisma.membership },
+    organizationId: string,
+    message: string,
+): Promise<void> {
+    const admins = await tx.membership.count({
+        where: { organizationId, role: "ADMIN" },
+    });
+
+    if (admins <= 1) {
+        throw new HttpError(409, message);
+    }
+}
+
 export async function updateMemberRole(
     actorUserId: string,
     organizationId: string,
@@ -174,13 +199,7 @@ export async function updateMemberRole(
         }
 
         if (membership.role === "ADMIN" && role !== "ADMIN") {
-            const admins = await tx.membership.count({
-                where: { organizationId, role: "ADMIN" },
-            });
-
-            if (admins <= 1) {
-                throw new HttpError(409, "The last admin cannot be demoted");
-            }
+            await ensureNotLastAdmin(tx, organizationId, "The last admin cannot be demoted");
         }
 
         const updated = await tx.membership.update({
@@ -224,13 +243,7 @@ export async function removeMember(
         }
 
         if (membership.role === "ADMIN") {
-            const admins = await tx.membership.count({
-                where: { organizationId, role: "ADMIN" },
-            });
-
-            if (admins <= 1) {
-                throw new HttpError(409, "The last admin cannot be removed");
-            }
+            await ensureNotLastAdmin(tx, organizationId, "The last admin cannot be removed");
         }
 
         await tx.membership.delete({
@@ -247,7 +260,7 @@ export async function createInvite(
     await requireMembership(actorUserId, organizationId, "ADMIN");
 
     // same normalisation as register, so lookups match
-    const email = input.email.trim().toLowerCase();
+    const email = normalizeEmail(input.email);
 
     // only this org, the user can be in others
     const existingMember = await prisma.membership.findFirst({
@@ -357,7 +370,7 @@ export async function acceptInvite(
             throw new HttpError(404, "User not found");
         }
 
-        if (user.email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) {
+        if (normalizeEmail(user.email) !== normalizeEmail(invite.email)) {
             throw new HttpError(403, "Invite email does not match your account");
         }
 

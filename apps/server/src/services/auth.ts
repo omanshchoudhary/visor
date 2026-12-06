@@ -4,7 +4,7 @@ import { SignJWT } from "jose";
 import { config } from "../config.ts";
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
-import { Prisma } from "../generated/prisma/client.ts";
+import { normalizeEmail, throwIfConflict } from "./helpers.ts";
 import { sendMail } from "./mailer.ts";
 import { hashToken, randomToken } from "./tokens.ts";
 
@@ -49,7 +49,7 @@ export type LoginInput = {
 };
 
 export async function registerUser(input: RegisterInput): Promise<PublicUser> {
-    const email = input.email.trim().toLowerCase();
+    const email = normalizeEmail(input.email);
     const passwordHash = await hash(input.password);
 
     try {
@@ -66,15 +66,12 @@ export async function registerUser(input: RegisterInput): Promise<PublicUser> {
             },
         });
     } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-            throw new HttpError(409, "Email already taken");
-        }
-        throw error;
+        throwIfConflict(error, "Email already taken");
     }
 }
 
 export async function verifyCredentials(input: LoginInput): Promise<PublicUser> {
-    const email = input.email.trim().toLowerCase();
+    const email = normalizeEmail(input.email);
     const user = await prisma.user.findUnique({
         where: { email },
         select: { id: true, email: true, name: true, passwordHash: true },
@@ -191,7 +188,7 @@ export type ResetPasswordInput = {
 };
 
 export async function requestPasswordReset(email: string): Promise<void> {
-    const normalised = email.trim().toLowerCase();
+    const normalised = normalizeEmail(email);
     const user = await prisma.user.findUnique({
         where: { email: normalised },
         select: { id: true, email: true },
@@ -251,19 +248,20 @@ export async function resetPassword(input: ResetPasswordInput): Promise<void> {
     const tokenHash = hashToken(input.token);
     const now = new Date();
 
+    const reset = await prisma.passwordResetToken.findUnique({
+        where: { tokenHash },
+        select: { id: true, userId: true, usedAt: true, expiresAt: true },
+    });
+
+    if (reset === null || reset.usedAt !== null || reset.expiresAt <= now) {
+        throw new HttpError(400, "Invalid or expired reset link");
+    }
+
+    // hashed before the transaction, so argon2 never holds a db connection
+    // same argon2 helper registerUser uses
+    const passwordHash = await hash(input.password);
+
     await prisma.$transaction(async (tx) => {
-        const reset = await tx.passwordResetToken.findUnique({
-            where: { tokenHash },
-            select: { id: true, userId: true, usedAt: true, expiresAt: true },
-        });
-
-        if (reset === null || reset.usedAt !== null || reset.expiresAt <= now) {
-            throw new HttpError(400, "Invalid or expired reset link");
-        }
-
-        // same argon2 helper registerUser uses
-        const passwordHash = await hash(input.password);
-
         // only the first caller can spend the link
         const spent = await tx.passwordResetToken.updateMany({
             where: { id: reset.id, usedAt: null },

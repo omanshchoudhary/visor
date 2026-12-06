@@ -6,7 +6,7 @@ import { authenticatedUserId } from "../middleware/require-auth.ts";
 import * as users from "../services/users.ts";
 
 const updateMeSchema = z.object({
-    name: z.string().min(1),
+    name: z.string().trim().min(1),
 });
 
 const changePasswordSchema = z.object({
