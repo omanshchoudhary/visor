@@ -159,6 +159,7 @@ model Event {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId, startedAt])
+  @@index([startedAt])
 }
 
 model RouteMinute {
@@ -178,6 +179,7 @@ model RouteMinute {
 
   @@id([projectId, route, method, minute])
   @@index([projectId, minute])
+  @@index([minute])
 }
 
 model RouteHour {
@@ -197,6 +199,7 @@ model RouteHour {
 
   @@id([projectId, route, method, hour])
   @@index([projectId, hour])
+  @@index([hour])
 }
 
 model RouteDay {
@@ -216,6 +219,7 @@ model RouteDay {
 
   @@id([projectId, route, method, day])
   @@index([projectId, day])
+  @@index([day])
 }
 
 enum Role {
