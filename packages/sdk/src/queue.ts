@@ -5,6 +5,7 @@ export type SendBatch = (events: RequestEvent[]) => Promise<void>;
 export type QueueOptions = {
     capacity: number; // hard ceiling on events held in memory
     batchSize: number; // flush as soon as this many are waiting
+    maxBatchSize?: number; // most events one send carries when a backlog builds, default batchSize
     flushIntervalMs: number; // flush this often even when half empty
     send: SendBatch;
 };
@@ -34,7 +35,7 @@ export function createEventQueue(options: QueueOptions): EventQueue {
     // the first splice runs before the first await, so add() can drain in its own tick
     async function drain(untilEmpty: boolean): Promise<void> {
         while (buffer.length > 0) {
-            const batch = buffer.splice(0, options.batchSize);
+            const batch = buffer.splice(0, options.maxBatchSize ?? options.batchSize);
 
             try {
                 await options.send(batch);

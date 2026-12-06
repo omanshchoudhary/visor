@@ -146,6 +146,31 @@ describe("createEventQueue", () => {
         await vi.waitFor(() => expect(sent).toHaveLength(2));
     });
 
+    it("sends a normal batch right away and carries a backlog in bigger ones", async () => {
+        const blocked = deferred();
+        const sent: RequestEvent[][] = [];
+        const queue = createEventQueue({
+            capacity: 100,
+            batchSize: 2,
+            maxBatchSize: 5,
+            flushIntervalMs: 1000,
+            send: async (events) => {
+                sent.push(events);
+                await blocked.promise;
+            },
+        });
+
+        queue.add(event(1));
+        queue.add(event(2));
+        for (let index = 3; index <= 9; index += 1) {
+            queue.add(event(index));
+        }
+        blocked.resolve();
+
+        await vi.waitFor(() => expect(sent.flat()).toHaveLength(9));
+        expect(sent.map((batch) => batch.length)).toEqual([2, 5, 2]);
+    });
+
     it("never lets a failing send escape add", async () => {
         const { queue } = setUp({
             send: () => Promise.reject(new Error("visor is down")),

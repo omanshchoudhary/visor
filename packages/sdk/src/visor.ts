@@ -17,6 +17,7 @@ export type VisorOptions = {
 
 const SHUTDOWN_SIGNALS = ["SIGTERM", "SIGINT"] as const;
 const SHUTDOWN_TIMEOUT_MS = 2000;
+const MAX_BATCH_SIZE = 500; // the server rejects bigger batches
 
 export type Visor = RequestHandler & {
     close: () => Promise<void>;
@@ -26,6 +27,7 @@ export function visor(options: VisorOptions): Visor {
     const queue = createEventQueue({
         capacity: options.capacity ?? 1000,
         batchSize: options.batchSize ?? 50,
+        maxBatchSize: MAX_BATCH_SIZE,
         flushIntervalMs: options.flushIntervalMs ?? 5000,
         send: createTransport({
             url: options.url,
