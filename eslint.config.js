@@ -5,7 +5,7 @@ import { reactRefresh } from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-    globalIgnores(["**/dist/", "**/coverage/", "apps/server/src/generated/"]),
+    globalIgnores(["**/dist/", "**/build/", "**/coverage/", "apps/server/src/generated/"]),
     js.configs.recommended,
     tseslint.configs.recommendedTypeChecked,
     {
