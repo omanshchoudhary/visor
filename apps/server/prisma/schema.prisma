@@ -22,13 +22,25 @@ model User {
 }
 
 model Organization {
-  id          String       @id @default(uuid())
-  name        String
-  memberships Membership[]
-  projects    Project[]
-  invites     Invite[]
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id              String          @id @default(uuid())
+  name            String
+  dailyEventLimit Int? // null falls back to INGEST_DAILY_EVENT_LIMIT, unset there means no limit
+  memberships     Membership[]
+  projects        Project[]
+  invites         Invite[]
+  dailyUsage      OrgDailyUsage[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+model OrgDailyUsage {
+  organizationId String
+  day            DateTime @db.Date // utc day
+  events         Int
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, day])
 }
 
 model Membership {

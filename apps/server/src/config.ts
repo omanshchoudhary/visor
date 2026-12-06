@@ -8,6 +8,7 @@ const schema = z.object({
     APP_URL: z.url().default("http://localhost:5173"),
     INGEST_EVENTS_PER_SECOND: z.coerce.number().int().positive().default(500),
     INGEST_BURST: z.coerce.number().int().positive().default(2000),
+    INGEST_DAILY_EVENT_LIMIT: z.coerce.number().int().positive().optional(),
     ROLLUP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
     ROLLUP_LAG_MINUTES: z.coerce.number().int().positive().default(3),
     ROLLUP_HOUR_INTERVAL_MS: z.coerce.number().int().positive().default(300_000),

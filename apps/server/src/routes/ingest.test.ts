@@ -10,6 +10,7 @@ import { createApiKey, createOrganization, createProject, signUp } from "../test
 import { resetDatabase } from "../test/database.ts";
 
 type Target = {
+    organizationId: string;
     projectId: string;
     key: string;
     apiKeyId: string;
@@ -21,7 +22,7 @@ async function setUpProject(): Promise<Target> {
     const projectId = await createProject(owner, organizationId, "checkout-api");
     const apiKey = await createApiKey(owner, organizationId, projectId);
 
-    return { projectId, key: apiKey.key, apiKeyId: apiKey.id };
+    return { organizationId, projectId, key: apiKey.key, apiKeyId: apiKey.id };
 }
 
 function event(overrides: Partial<RequestEvent> = {}): RequestEvent {
@@ -249,6 +250,87 @@ describe("POST /api/ingest", () => {
         expect(response.status).toBe(429);
         expect(response.headers["retry-after"]).toBe("1");
         expect(await prisma.event.count()).toBe(200);
+    });
+
+    it("has no daily quota by default", async () => {
+        const { key } = await setUpProject();
+
+        for (let batch = 0; batch < 3; batch += 1) {
+            expect((await send(key, [event(), event()])).status).toBe(202);
+        }
+        expect(await prisma.orgDailyUsage.count()).toBe(0);
+    });
+
+    it("refuses batches once the org reaches its daily quota", async () => {
+        const { key, organizationId } = await setUpProject();
+        await prisma.organization.update({
+            where: { id: organizationId },
+            data: { dailyEventLimit: 2 },
+        });
+
+        expect((await send(key, [event(), event()])).status).toBe(202);
+        const response = await send(key, [event()]);
+
+        expect(response.status).toBe(429);
+        expect(response.body).toEqual({ error: "Daily event quota reached" });
+        const retryAfter = Number(response.headers["retry-after"]);
+        expect(retryAfter).toBeGreaterThan(0);
+        expect(retryAfter).toBeLessThanOrEqual(24 * 60 * 60);
+        expect(await prisma.event.count()).toBe(2);
+    });
+
+    it("lets the batch that crosses the quota through, then refuses", async () => {
+        const { key, organizationId } = await setUpProject();
+        await prisma.organization.update({
+            where: { id: organizationId },
+            data: { dailyEventLimit: 3 },
+        });
+
+        expect((await send(key, [event(), event()])).status).toBe(202);
+        expect((await send(key, [event(), event()])).status).toBe(202);
+        expect((await send(key, [event()])).status).toBe(429);
+
+        const usage = await prisma.orgDailyUsage.findFirstOrThrow();
+        expect(usage.events).toBe(4);
+    });
+
+    it("shares the quota across every project in the org", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const first = await createApiKey(
+            owner,
+            organizationId,
+            await createProject(owner, organizationId, "checkout-api"),
+        );
+        const second = await createApiKey(
+            owner,
+            organizationId,
+            await createProject(owner, organizationId, "billing-api"),
+        );
+        await prisma.organization.update({
+            where: { id: organizationId },
+            data: { dailyEventLimit: 2 },
+        });
+
+        expect((await send(first.key, [event(), event()])).status).toBe(202);
+        expect((await send(second.key, [event()])).status).toBe(429);
+    });
+
+    it("starts a fresh quota each utc day", async () => {
+        const { key, organizationId } = await setUpProject();
+        await prisma.organization.update({
+            where: { id: organizationId },
+            data: { dailyEventLimit: 2 },
+        });
+        await prisma.orgDailyUsage.create({
+            data: {
+                organizationId,
+                day: new Date(Date.now() - 24 * 60 * 60 * 1000),
+                events: 2,
+            },
+        });
+
+        expect((await send(key, [event()])).status).toBe(202);
     });
 
     it("deletes events with the project", async () => {

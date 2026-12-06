@@ -1,6 +1,9 @@
 import type { RequestEvent } from "@visorhq/contract";
 
+import { config } from "../config.ts";
 import { prisma } from "../db.ts";
+import { HttpError } from "../errors.ts";
+import type { Prisma } from "../generated/prisma/client.ts";
 import { authenticateApiKey } from "./access.ts";
 import { ingestRateLimiter } from "./rate-limit.ts";
 
@@ -28,6 +31,43 @@ function trustedStartedAt(startedAt: number, receivedAt: number): Date {
     return new Date(drift > MAX_CLOCK_SKEW_MS ? receivedAt : startedAt);
 }
 
+function secondsUntilUtcMidnight(now: number): number {
+    const midnight = new Date(now);
+    midnight.setUTCHours(24, 0, 0, 0);
+
+    return Math.ceil((midnight.getTime() - now) / 1000);
+}
+
+async function consumeDailyQuota(
+    tx: Prisma.TransactionClient,
+    projectId: string,
+    count: number,
+    now: number,
+): Promise<void> {
+    const { organization } = await tx.project.findUniqueOrThrow({
+        where: { id: projectId },
+        select: { organization: { select: { id: true, dailyEventLimit: true } } },
+    });
+    const limit = organization.dailyEventLimit ?? config.INGEST_DAILY_EVENT_LIMIT;
+
+    if (limit === undefined) return;
+
+    const day = new Date(now).toISOString().slice(0, 10);
+    // the add only lands while the org is under its limit, so racing batches cannot both slip past
+    const rows = await tx.$queryRaw<{ events: number }[]>`
+        INSERT INTO "OrgDailyUsage" ("organizationId", "day", "events")
+        VALUES (${organization.id}, ${day}::date, ${count})
+        ON CONFLICT ("organizationId", "day")
+        DO UPDATE SET "events" = "OrgDailyUsage"."events" + EXCLUDED."events"
+        WHERE "OrgDailyUsage"."events" < ${limit}
+        RETURNING "events"
+    `;
+
+    if (rows.length === 0) {
+        throw new HttpError(429, "Daily event quota reached", secondsUntilUtcMidnight(now));
+    }
+}
+
 export async function storeBatch(
     key: string,
     events: RequestEvent[],
@@ -38,17 +78,22 @@ export async function storeBatch(
     ingestRateLimiter.consume(apiKeyId, events.length);
     const offset = clockOffset(sentAt, receivedAt);
 
-    const result = await prisma.event.createMany({
-        data: events.map((event) => ({
-            id: event.id,
-            projectId,
-            route: event.route,
-            method: event.method,
-            statusCode: event.statusCode,
-            durationUs: event.durationUs,
-            startedAt: trustedStartedAt(event.startedAt + offset, receivedAt),
-        })),
-        skipDuplicates: true,
+    // one transaction, so a failed insert never eats quota
+    const result = await prisma.$transaction(async (tx) => {
+        await consumeDailyQuota(tx, projectId, events.length, receivedAt);
+
+        return tx.event.createMany({
+            data: events.map((event) => ({
+                id: event.id,
+                projectId,
+                route: event.route,
+                method: event.method,
+                statusCode: event.statusCode,
+                durationUs: event.durationUs,
+                startedAt: trustedStartedAt(event.startedAt + offset, receivedAt),
+            })),
+            skipDuplicates: true,
+        });
     });
 
     await prisma.apiKey.update({

@@ -59,6 +59,8 @@ pnpm --filter @visorhq/server loadtest --duration 300 --rate 1000 --batch 50
 
 Ingest is rate limited per key, 500 events/s by default, so raise `INGEST_EVENTS_PER_SECOND` on the server before asking for more than that.
 
+There is no daily event limit unless you set one. `INGEST_DAILY_EVENT_LIMIT` caps how many events each organization can send per UTC day; once it's reached, ingest answers 429 with `Retry-After` until midnight and the SDK pauses until then.
+
 ## Repository layout
 
 | Path | What it is |
