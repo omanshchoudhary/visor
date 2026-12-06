@@ -127,6 +127,48 @@ describe("createTransport", () => {
         expect(calls).toHaveLength(2);
     });
 
+    it("waits as long as a short Retry-After asks before retrying", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        const { send, calls } = setUp([response(429, { "retry-after": "2" }), response(202)]);
+
+        const sending = send(events);
+        await vi.advanceTimersByTimeAsync(1900);
+        expect(calls).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(200);
+        await sending;
+        vi.useRealTimers();
+
+        expect(calls).toHaveLength(2);
+    });
+
+    it("pauses sending when a long Retry-After says the quota is used up", async () => {
+        const onError = vi.fn();
+        const quota = new Response(JSON.stringify({ error: "Daily event quota reached" }), {
+            status: 429,
+            headers: { "retry-after": "3600" },
+        });
+        const { send, calls } = setUp([quota], { onError });
+
+        await expect(send(events)).rejects.toThrow("ingest failed: 429 Daily event quota reached");
+        await expect(send(events)).rejects.toThrow("paused");
+        await expect(send(events)).rejects.toThrow("paused");
+
+        expect(calls).toHaveLength(1);
+        expect(onError).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends again once the pause is over", async () => {
+        const now = vi.spyOn(Date, "now").mockReturnValue(0);
+        const { send, calls } = setUp([response(429, { "retry-after": "3600" }), response(202)]);
+
+        await expect(send(events)).rejects.toThrow();
+        now.mockReturnValue(3_600_001);
+        await send(events);
+        vi.restoreAllMocks();
+
+        expect(calls).toHaveLength(2);
+    });
+
     it("reports a failure once per outage", async () => {
         const onError = vi.fn();
         const { send } = setUp([response(500)], { maxRetries: 0, onError });

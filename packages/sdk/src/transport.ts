@@ -18,6 +18,24 @@ function sleep(ms: number): Promise<void> {
     });
 }
 
+// past this, waiting inside the send would stall the queue, so pause instead
+const MAX_RETRY_AFTER_WAIT_MS = 10_000;
+
+function retryAfterMs(header: string | null): number | undefined {
+    if (header === null) return undefined;
+
+    const seconds = Number(header);
+    const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
+
+    return Number.isFinite(ms) ? Math.max(0, ms) : undefined;
+}
+
+async function serverMessage(response: Response): Promise<string | undefined> {
+    const body = (await response.json().catch(() => undefined)) as { error?: unknown } | undefined;
+
+    return typeof body?.error === "string" ? body.error : undefined;
+}
+
 export function createTransport(options: TransportOptions): SendBatch {
     const timeoutMs = options.timeoutMs ?? 5000;
     const maxRetries = options.maxRetries ?? 3;
@@ -26,11 +44,18 @@ export function createTransport(options: TransportOptions): SendBatch {
 
     // one log line per outage, not one per batch
     let failing = false;
+    // set when the server says stop for a while, like a used up daily quota
+    let pausedUntil = 0;
 
     return async (events) => {
+        if (pausedUntil > 0 && Date.now() < pausedUntil) {
+            throw new Error("ingest paused until the server allows it again");
+        }
+
         for (let attempt = 0; ; attempt += 1) {
             let error: Error | undefined;
             let retryable = true;
+            let waitMs: number | undefined;
             // fresh on every retry, so time spent waiting never looks like a wrong clock
             const batch: IngestBatch = {
                 version: EVENT_CONTRACT_VERSION,
@@ -54,9 +79,19 @@ export function createTransport(options: TransportOptions): SendBatch {
                     return;
                 }
 
-                error = new Error(`ingest failed: ${response.status}`);
                 // a 4xx means the key or the payload is wrong, and still will be next time
                 retryable = response.status === 429 || response.status >= 500;
+                waitMs = retryAfterMs(response.headers.get("retry-after"));
+
+                if (waitMs !== undefined && waitMs > MAX_RETRY_AFTER_WAIT_MS) {
+                    pausedUntil = Date.now() + waitMs;
+                    retryable = false;
+                }
+
+                const message = await serverMessage(response);
+                error = new Error(
+                    `ingest failed: ${response.status}${message ? ` ${message}` : ""}`,
+                );
             } catch (cause) {
                 error = cause instanceof Error ? cause : new Error(String(cause));
             }
@@ -70,7 +105,7 @@ export function createTransport(options: TransportOptions): SendBatch {
             }
 
             // jitter, so every instance of the host app does not retry on the same millisecond
-            await sleep(baseDelayMs * 2 ** attempt * (0.5 + Math.random() * 0.5));
+            await sleep(waitMs ?? baseDelayMs * 2 ** attempt * (0.5 + Math.random() * 0.5));
         }
     };
 }
