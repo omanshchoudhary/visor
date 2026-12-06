@@ -1,9 +1,10 @@
-import express, { type Express, Router } from "express";
+import type { Express } from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 
 import type { RequestEvent } from "@visorhq/contract";
 
+import { EXPRESS_VERSIONS, type ExpressLib } from "./express-versions.ts";
 import { createRequestMiddleware, type Clock } from "./middleware.ts";
 import { UNMATCHED_ROUTE } from "./route.ts";
 
@@ -18,36 +19,36 @@ function fixedClock(readings: bigint[]): Clock {
     };
 }
 
-async function collect(
-    build: (app: Express) => void,
-    path: string,
-    options: { clock?: Clock; method?: "get" | "post" } = {},
-): Promise<RequestEvent[]> {
-    const app = express();
-    const events: RequestEvent[] = [];
-    let settle: (() => void) | undefined;
-    const recorded = new Promise<void>((resolve) => {
-        settle = resolve;
-    });
+describe.each(EXPRESS_VERSIONS)("createRequestMiddleware on %s", (_name, express: ExpressLib) => {
+    async function collect(
+        build: (app: Express) => void,
+        path: string,
+        options: { clock?: Clock; method?: "get" | "post" } = {},
+    ): Promise<RequestEvent[]> {
+        const app = express();
+        const events: RequestEvent[] = [];
+        let settle: (() => void) | undefined;
+        const recorded = new Promise<void>((resolve) => {
+            settle = resolve;
+        });
 
-    app.use(
-        createRequestMiddleware({
-            clock: options.clock,
-            record: (event) => {
-                events.push(event);
-                settle?.();
-            },
-        }),
-    );
-    build(app);
+        app.use(
+            createRequestMiddleware({
+                clock: options.clock,
+                record: (event) => {
+                    events.push(event);
+                    settle?.();
+                },
+            }),
+        );
+        build(app);
 
-    await request(app)[options.method ?? "get"](path);
-    await recorded;
+        await request(app)[options.method ?? "get"](path);
+        await recorded;
 
-    return events;
-}
+        return events;
+    }
 
-describe("createRequestMiddleware", () => {
     it("records the template, method, status and duration", async () => {
         const events = await collect(
             (app) => {
@@ -73,7 +74,7 @@ describe("createRequestMiddleware", () => {
 
     it("records a mounted route without the live id", async () => {
         const events = await collect((app) => {
-            const projects = Router({ mergeParams: true });
+            const projects = express.Router({ mergeParams: true });
             projects.get("/:projectId", (_req, res) => {
                 res.sendStatus(200);
             });
