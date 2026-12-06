@@ -1,4 +1,14 @@
 import { prisma } from "../db.ts";
+import type { Prisma } from "../generated/prisma/client.ts";
+
+// "visr", keeps our advisory locks apart from anything else using the database
+const LOCK_NAMESPACE = 0x76697372;
+const ROLLUP_LOCKS = { minute: 1, hour: 2, day: 3 } as const;
+
+// held until the transaction ends, so a second visor server waits its turn instead of colliding
+async function lockRollup(tx: Prisma.TransactionClient, level: number): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, ${level}::int)`;
+}
 
 export type RollupEvent = {
     route: string;
@@ -154,10 +164,11 @@ export async function rollupMinute(minute: Date): Promise<number> {
         rollEvents(projectId, forProject),
     );
 
-    await prisma.$transaction([
-        prisma.routeMinute.deleteMany({ where: { minute: from } }),
-        prisma.routeMinute.createMany({ data: rows }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+        await lockRollup(tx, ROLLUP_LOCKS.minute);
+        await tx.routeMinute.deleteMany({ where: { minute: from } });
+        await tx.routeMinute.createMany({ data: rows });
+    });
 
     return rows.length;
 }
@@ -240,10 +251,11 @@ export async function rollupHour(hour: Date): Promise<number> {
         addMetrics(row, minute);
     }
 
-    await prisma.$transaction([
-        prisma.routeHour.deleteMany({ where: { hour: from } }),
-        prisma.routeHour.createMany({ data: [...rows.values()] }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+        await lockRollup(tx, ROLLUP_LOCKS.hour);
+        await tx.routeHour.deleteMany({ where: { hour: from } });
+        await tx.routeHour.createMany({ data: [...rows.values()] });
+    });
 
     return rows.size;
 }
@@ -284,10 +296,11 @@ export async function rollupDay(day: Date): Promise<number> {
         addMetrics(row, hour);
     }
 
-    await prisma.$transaction([
-        prisma.routeDay.deleteMany({ where: { day: from } }),
-        prisma.routeDay.createMany({ data: [...rows.values()] }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+        await lockRollup(tx, ROLLUP_LOCKS.day);
+        await tx.routeDay.deleteMany({ where: { day: from } });
+        await tx.routeDay.createMany({ data: [...rows.values()] });
+    });
 
     return rows.size;
 }

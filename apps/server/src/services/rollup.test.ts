@@ -12,6 +12,8 @@ import {
     mergeLatency,
     percentile,
     rollEvents,
+    rollupDay,
+    rollupHour,
     rollupMinute,
 } from "./rollup.ts";
 import type { RollupEvent } from "./rollup.ts";
@@ -228,6 +230,29 @@ describe("rollupMinute", () => {
         const second = await prisma.routeMinute.findMany();
 
         expect(second).toEqual(first);
+    });
+
+    it("survives two servers rolling the same minute at once", async () => {
+        const projectId = await setUpProject("owner@example.com", "Acme");
+
+        await storeEvents(projectId, [{}, {}, { route: "/checkout" }]);
+
+        await Promise.all(Array.from({ length: 5 }, () => rollupMinute(minute)));
+
+        expect(await prisma.routeMinute.count()).toBe(2);
+    });
+
+    it("survives two servers rolling the same hour and day at once", async () => {
+        const projectId = await setUpProject("owner@example.com", "Acme");
+
+        await storeEvents(projectId, [{}, {}, { route: "/checkout" }]);
+        await rollupMinute(minute);
+
+        await Promise.all(Array.from({ length: 5 }, () => rollupHour(minute)));
+        await Promise.all(Array.from({ length: 5 }, () => rollupDay(minute)));
+
+        expect(await prisma.routeHour.count()).toBe(2);
+        expect(await prisma.routeDay.count()).toBe(2);
     });
 
     it("picks up an event that arrived after the first run", async () => {
