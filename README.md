@@ -77,7 +77,7 @@ Old data is deleted every hour in small batches: raw events and minute rollups a
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [SECURITY.md](SECURITY.md), not public issues.
+Visor is open source but doesn't accept pull requests. Bug reports and ideas are welcome as issues. Security issues go through [SECURITY.md](SECURITY.md), not public issues.
 
 ## Licence
 
