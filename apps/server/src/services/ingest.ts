@@ -38,25 +38,20 @@ function secondsUntilUtcMidnight(now: number): number {
     return Math.ceil((midnight.getTime() - now) / 1000);
 }
 
+const LAST_USED_THROTTLE_MS = 60_000;
+
 async function consumeDailyQuota(
     tx: Prisma.TransactionClient,
-    projectId: string,
+    organizationId: string,
+    limit: number,
     count: number,
     now: number,
 ): Promise<void> {
-    const { organization } = await tx.project.findUniqueOrThrow({
-        where: { id: projectId },
-        select: { organization: { select: { id: true, dailyEventLimit: true } } },
-    });
-    const limit = organization.dailyEventLimit ?? config.INGEST_DAILY_EVENT_LIMIT;
-
-    if (limit === undefined) return;
-
     const day = new Date(now).toISOString().slice(0, 10);
     // the add only lands while the org is under its limit, so racing batches cannot both slip past
     const rows = await tx.$queryRaw<{ events: number }[]>`
         INSERT INTO "OrgDailyUsage" ("organizationId", "day", "events")
-        VALUES (${organization.id}, ${day}::date, ${count})
+        VALUES (${organizationId}, ${day}::date, ${count})
         ON CONFLICT ("organizationId", "day")
         DO UPDATE SET "events" = "OrgDailyUsage"."events" + EXCLUDED."events"
         WHERE "OrgDailyUsage"."events" < ${limit}
@@ -74,13 +69,17 @@ export async function storeBatch(
     sentAt?: number,
 ): Promise<IngestResult> {
     const receivedAt = Date.now();
-    const { apiKeyId, projectId } = await authenticateApiKey(key, "INGEST");
+    const { apiKeyId, projectId, organizationId, dailyEventLimit, lastUsedAt } =
+        await authenticateApiKey(key, "INGEST");
     ingestRateLimiter.consume(apiKeyId, events.length);
     const offset = clockOffset(sentAt, receivedAt);
+    const limit = dailyEventLimit ?? config.INGEST_DAILY_EVENT_LIMIT;
 
     // one transaction, so a failed insert never eats quota
     const result = await prisma.$transaction(async (tx) => {
-        await consumeDailyQuota(tx, projectId, events.length, receivedAt);
+        if (limit !== undefined) {
+            await consumeDailyQuota(tx, organizationId, limit, events.length, receivedAt);
+        }
 
         return tx.event.createMany({
             data: events.map((event) => ({
@@ -96,10 +95,12 @@ export async function storeBatch(
         });
     });
 
-    await prisma.apiKey.update({
-        where: { id: apiKeyId },
-        data: { lastUsedAt: new Date(receivedAt) },
-    });
+    if (lastUsedAt === null || receivedAt - lastUsedAt.getTime() >= LAST_USED_THROTTLE_MS) {
+        await prisma.apiKey.update({
+            where: { id: apiKeyId },
+            data: { lastUsedAt: new Date(receivedAt) },
+        });
+    }
 
     return {
         received: events.length,

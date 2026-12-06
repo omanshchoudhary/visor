@@ -15,10 +15,25 @@ export type RateLimiter = {
     consume: (key: string, cost: number, now?: number) => void;
 };
 
+const EVICT_THRESHOLD = 1024;
+
 export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
     const buckets = new Map<string, Bucket>();
+    const fullRefillMs = (options.capacity / options.refillPerSecond) * 1000;
+
+    function prune(now: number): void {
+        for (const [key, bucket] of buckets) {
+            if (now - bucket.lastRefillAt >= fullRefillMs) {
+                buckets.delete(key);
+            }
+        }
+    }
 
     function consume(key: string, cost: number, now = Date.now()): void {
+        if (buckets.size >= EVICT_THRESHOLD) {
+            prune(now);
+        }
+
         const bucket = buckets.get(key) ?? { tokens: options.capacity, lastRefillAt: now };
         const elapsed = Math.max(0, now - bucket.lastRefillAt);
         const tokens = Math.min(

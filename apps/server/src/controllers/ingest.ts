@@ -4,16 +4,23 @@ import { z } from "zod";
 import { EVENT_CONTRACT_VERSION } from "@visorhq/contract";
 
 import { HttpError } from "../errors.ts";
+import { bearerToken } from "../http.ts";
 import { storeBatch } from "../services/ingest.ts";
 
 const MAX_BATCH_SIZE = 500;
+const MAX_INT32 = 2_147_483_647;
 
 const eventSchema = z.object({
     id: z.uuid(),
     route: z.string().min(1),
     method: z.string().min(1),
     statusCode: z.number().int().min(100).max(599),
-    durationUs: z.number().int().min(0),
+    // a request open for over 35 minutes (sse, long polls) would overflow the column; cap it, don't drop the batch
+    durationUs: z
+        .number()
+        .int()
+        .min(0)
+        .transform((value) => Math.min(value, MAX_INT32)),
     startedAt: z.number().int().positive(),
 });
 
@@ -24,9 +31,9 @@ const batchSchema = z.object({
 });
 
 export const ingestEvents: RequestHandler = async (req, res) => {
-    const [scheme, key] = req.headers.authorization?.split(" ") ?? [];
+    const key = bearerToken(req.headers.authorization);
 
-    if (scheme?.toLowerCase() !== "bearer" || !key) {
+    if (!key) {
         throw new HttpError(401, "Invalid ingest key");
     }
 

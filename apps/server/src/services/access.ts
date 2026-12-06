@@ -33,6 +33,9 @@ export async function requireMembership(
 export type AuthenticatedApiKey = {
     apiKeyId: string;
     projectId: string;
+    organizationId: string;
+    dailyEventLimit: number | null;
+    lastUsedAt: Date | null;
 };
 
 // the same lookup serves ingest keys and the read keys mcp will use
@@ -42,7 +45,20 @@ export async function authenticateApiKey(
 ): Promise<AuthenticatedApiKey> {
     const apiKey = await prisma.apiKey.findUnique({
         where: { keyHash: hashToken(rawKey) },
-        select: { id: true, projectId: true, type: true, revokedAt: true },
+        select: {
+            id: true,
+            projectId: true,
+            type: true,
+            revokedAt: true,
+            lastUsedAt: true,
+            project: {
+                select: {
+                    organization: {
+                        select: { id: true, dailyEventLimit: true },
+                    },
+                },
+            },
+        },
     });
 
     // unknown, revoked and wrong type all answer the same, so a caller learns nothing
@@ -50,5 +66,11 @@ export async function authenticateApiKey(
         throw new HttpError(401, "Invalid api key");
     }
 
-    return { apiKeyId: apiKey.id, projectId: apiKey.projectId };
+    return {
+        apiKeyId: apiKey.id,
+        projectId: apiKey.projectId,
+        organizationId: apiKey.project.organization.id,
+        dailyEventLimit: apiKey.project.organization.dailyEventLimit,
+        lastUsedAt: apiKey.lastUsedAt,
+    };
 }

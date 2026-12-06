@@ -166,6 +166,17 @@ describe("POST /api/ingest", () => {
         expect(stored.startedAt.getTime()).toBe(startedAt);
     });
 
+    it("caps a duration too long for the column instead of dropping the batch", async () => {
+        const { key } = await setUpProject();
+
+        const response = await send(key, [event({ durationUs: 3_000_000_000 }), event()]);
+        const longest = await prisma.event.findFirstOrThrow({ orderBy: { durationUs: "desc" } });
+
+        expect(response.status).toBe(202);
+        expect(await prisma.event.count()).toBe(2);
+        expect(longest.durationUs).toBe(2_147_483_647);
+    });
+
     it("rejects a read key", async () => {
         const owner = await signUp("owner@example.com");
         const organizationId = await createOrganization(owner, "Acme");
