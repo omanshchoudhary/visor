@@ -8,6 +8,7 @@
     { "path": "packages/ui" },
     { "path": "apps/server" },
     { "path": "apps/web" },
-    { "path": "apps/site" }
+    { "path": "apps/site" },
+    { "path": "examples/demo-app" }
   ]
 }
