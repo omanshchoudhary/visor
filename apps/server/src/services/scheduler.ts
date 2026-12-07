@@ -157,6 +157,17 @@ export async function rollLateMinutes(now: Date): Promise<number> {
     return rows;
 }
 
+// Rolls the last stretch once at startup, so minutes left behind while the server was down still count.
+export async function catchUp(now: Date, minutes: number): Promise<number> {
+    let rows = 0;
+
+    for (const minute of minutesToRoll(now, minutes)) {
+        rows += await rollupMinute(minute);
+    }
+
+    return rows + (await rollLateMinutes(now));
+}
+
 export type SchedulerOptions = {
     intervalMs: number; // how often a tick fires
     lagMinutes: number; // how many closed minutes each tick recomputes

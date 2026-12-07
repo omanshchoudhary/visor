@@ -9,7 +9,7 @@ import { prisma } from "../db.ts";
 import { createApiKey, createOrganization, createProject, signUp } from "../test/api.ts";
 import { resetDatabase } from "../test/database.ts";
 import { floorToHour, floorToMinute } from "./rollup.ts";
-import { createScheduler } from "./scheduler.ts";
+import { catchUp, createScheduler } from "./scheduler.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -82,5 +82,22 @@ describe("late events", () => {
         expect((await send([event(Date.now())])).status).toBe(202);
 
         expect(await prisma.lateMinute.count()).toBe(0);
+    });
+
+    it("rolls on-time minutes the window passed while the server was down", async () => {
+        const startedAt = Date.now() - 20 * MINUTE_MS;
+        const minute = floorToMinute(new Date(startedAt));
+
+        expect((await send([event(startedAt)])).status).toBe(202);
+        await prisma.lateMinute.deleteMany();
+
+        await scheduler().tick();
+        expect(await prisma.routeMinute.count({ where: { minute } })).toBe(0);
+
+        await catchUp(new Date(), 60);
+
+        expect(await prisma.routeMinute.findFirstOrThrow({ where: { minute } })).toMatchObject({
+            requests: 1,
+        });
     });
 });

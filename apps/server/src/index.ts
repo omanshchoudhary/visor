@@ -3,9 +3,15 @@ import { config } from "./config.ts";
 import { prisma } from "./db.ts";
 import { logger } from "./logger.ts";
 import { createRetentionJob } from "./services/retention.ts";
-import { createDayScheduler, createHourScheduler, createScheduler } from "./services/scheduler.ts";
+import {
+    catchUp,
+    createDayScheduler,
+    createHourScheduler,
+    createScheduler,
+} from "./services/scheduler.ts";
 
 const PORT = config.PORT;
+const CATCH_UP_MINUTES = 60; // events up to an hour old are still accepted
 
 const schedulers = [
     createScheduler({
@@ -29,18 +35,28 @@ const schedulers = [
     }),
 ];
 
+let stopping = false;
+
 const server = app.listen(PORT, (error) => {
     if (error) {
         throw error;
     }
     logger.info(`Server is running on port ${PORT}`);
-    for (const scheduler of schedulers) {
-        scheduler.start();
-    }
+    catchUp(new Date(), CATCH_UP_MINUTES)
+        .catch((error: unknown) => {
+            logger.error({ error }, "startup catch-up failed");
+        })
+        .finally(() => {
+            if (stopping) return;
+            for (const scheduler of schedulers) {
+                scheduler.start();
+            }
+        });
 });
 
 function shutdown(signal: string): void {
     logger.info(`${signal} received, shutting down`);
+    stopping = true;
     for (const scheduler of schedulers) {
         scheduler.stop();
     }
