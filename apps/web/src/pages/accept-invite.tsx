@@ -18,7 +18,7 @@ export function AcceptInvite() {
     const [submitting, setSubmitting] = useState(false);
 
     if (isLoading) {
-        return <PageSpinner label="Checking your session…" />;
+        return <PageSpinner label="Checking your session..." />;
     }
 
     if (user === null && token !== null) {
@@ -78,7 +78,7 @@ export function AcceptInvite() {
                         disabled={submitting}
                         className="self-start bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
                     >
-                        {submitting ? "Accepting invite…" : "Accept invite"}
+                        {submitting ? "Accepting invite..." : "Accept invite"}
                     </button>
                 )}
             </section>

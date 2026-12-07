@@ -82,7 +82,7 @@ export function ResetPassword() {
                             disabled={submitting}
                             className="bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
                         >
-                            {submitting ? "Saving…" : "Save password"}
+                            {submitting ? "Saving..." : "Save password"}
                         </button>
                     </form>
                 )}

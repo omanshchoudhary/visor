@@ -98,7 +98,7 @@ export function Login() {
                         disabled={submitting}
                         className="bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
                     >
-                        {submitting ? "Signing in…" : "Sign in"}
+                        {submitting ? "Signing in..." : "Sign in"}
                     </button>
                 </form>
                 <p className="text-[13px] text-fg-2">

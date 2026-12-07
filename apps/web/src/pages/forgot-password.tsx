@@ -67,7 +67,7 @@ export function ForgotPassword() {
                             disabled={submitting}
                             className="bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
                         >
-                            {submitting ? "Sending…" : "Send reset link"}
+                            {submitting ? "Sending..." : "Send reset link"}
                         </button>
                     </form>
                 )}

@@ -63,7 +63,7 @@ function CreateOrganization({ onCreated, hideLabel = false }: CreateOrganization
                 disabled={submitting || name.trim() === ""}
                 className="self-start bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
             >
-                {submitting ? "Creating…" : "Create organization"}
+                {submitting ? "Creating..." : "Create organization"}
             </button>
         </form>
     );
@@ -109,7 +109,7 @@ export function Overview() {
     }
 
     if (organizations === undefined) {
-        return <Spinner label="Loading organizations…" />;
+        return <Spinner label="Loading organizations..." />;
     }
 
     if (organizations.length === 0) {

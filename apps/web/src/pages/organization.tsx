@@ -72,7 +72,7 @@ function CreateProject({ organizationId, onCreated, hideLabel = false }: CreateP
                 disabled={submitting || name.trim() === ""}
                 className="self-start bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
             >
-                {submitting ? "Creating…" : "Create project"}
+                {submitting ? "Creating..." : "Create project"}
             </button>
         </form>
     );
@@ -157,7 +157,7 @@ function InviteMember({ organizationId, onInvited }: InviteMemberProps) {
                 disabled={submitting || email.trim() === ""}
                 className="self-start bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
             >
-                {submitting ? "Sending…" : "Send invite"}
+                {submitting ? "Sending..." : "Send invite"}
             </button>
         </form>
     );
@@ -282,7 +282,7 @@ export function OrganizationPage() {
         members === undefined ||
         (organization.role === "ADMIN" && invites === undefined)
     ) {
-        return <Spinner label="Loading organization…" />;
+        return <Spinner label="Loading organization..." />;
     }
 
     const pendingInvites = invites ?? [];

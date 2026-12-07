@@ -104,7 +104,7 @@ export function Register() {
                         disabled={submitting}
                         className="bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
                     >
-                        {submitting ? "Creating…" : "Create account"}
+                        {submitting ? "Creating..." : "Create account"}
                     </button>
                 </form>
                 <p className="text-[13px] text-fg-2">
