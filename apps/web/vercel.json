@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "pnpm install --filter \"@visorhq/web...\" --frozen-lockfile",
+  "buildCommand": "pnpm build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://visor-demo.onrender.com/api/:path*" },
+    { "source": "/health", "destination": "https://visor-demo.onrender.com/health" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
