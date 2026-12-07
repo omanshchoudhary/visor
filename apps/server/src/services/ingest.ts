@@ -6,6 +6,7 @@ import { HttpError } from "../errors.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import { authenticateApiKey } from "./access.ts";
 import { ingestRateLimiter } from "./rate-limit.ts";
+import { floorToMinute } from "./rollup.ts";
 
 export type IngestResult = {
     received: number; // events in the batch
@@ -39,6 +40,21 @@ function secondsUntilUtcMidnight(now: number): number {
 }
 
 const LAST_USED_THROTTLE_MS = 60_000;
+const MINUTE_MS = 60_000;
+
+// minutes the scheduler has already rolled for the last time, a margin of one minute early
+function lateMinutes(startedAts: Date[], receivedAt: number): Date[] {
+    const settled =
+        floorToMinute(new Date(receivedAt)).getTime() - (config.ROLLUP_LAG_MINUTES - 1) * MINUTE_MS;
+    const minutes = new Set<number>();
+
+    for (const startedAt of startedAts) {
+        const minute = floorToMinute(startedAt).getTime();
+        if (minute < settled) minutes.add(minute);
+    }
+
+    return [...minutes].map((minute) => new Date(minute));
+}
 
 async function consumeDailyQuota(
     tx: Prisma.TransactionClient,
@@ -74,6 +90,10 @@ export async function storeBatch(
     ingestRateLimiter.consume(apiKeyId, events.length);
     const offset = clockOffset(sentAt, receivedAt);
     const limit = dailyEventLimit ?? config.INGEST_DAILY_EVENT_LIMIT;
+    const startedAts = events.map((event) =>
+        trustedStartedAt(event.startedAt + offset, receivedAt),
+    );
+    const late = lateMinutes(startedAts, receivedAt);
 
     // one transaction, so a failed insert never eats quota
     const result = await prisma.$transaction(async (tx) => {
@@ -81,18 +101,27 @@ export async function storeBatch(
             await consumeDailyQuota(tx, organizationId, limit, events.length, receivedAt);
         }
 
-        return tx.event.createMany({
-            data: events.map((event) => ({
+        const stored = await tx.event.createMany({
+            data: events.map((event, index) => ({
                 id: event.id,
                 projectId,
                 route: event.route,
                 method: event.method,
                 statusCode: event.statusCode,
                 durationUs: event.durationUs,
-                startedAt: trustedStartedAt(event.startedAt + offset, receivedAt),
+                startedAt: startedAts[index] ?? new Date(receivedAt),
             })),
             skipDuplicates: true,
         });
+
+        if (late.length > 0) {
+            await tx.lateMinute.createMany({
+                data: late.map((minute) => ({ minute })),
+                skipDuplicates: true,
+            });
+        }
+
+        return stored;
     });
 
     if (lastUsedAt === null || receivedAt - lastUsedAt.getTime() >= LAST_USED_THROTTLE_MS) {

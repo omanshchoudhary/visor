@@ -222,6 +222,10 @@ model RouteDay {
   @@index([day])
 }
 
+model LateMinute {
+  minute DateTime @id @db.Timestamptz(3) // got events after its rollup window, so it is rolled again
+}
+
 enum Role {
   ADMIN
   MEMBER

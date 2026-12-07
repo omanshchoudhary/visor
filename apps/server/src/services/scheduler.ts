@@ -1,3 +1,4 @@
+import { prisma } from "../db.ts";
 import { logger } from "../logger.ts";
 import {
     floorToDay,
@@ -121,17 +122,59 @@ function createBucketScheduler(options: BucketSchedulerOptions): Scheduler {
     });
 }
 
+// Rolls minutes that got events after their window, then their hours and days once closed.
+export async function rollLateMinutes(now: Date): Promise<number> {
+    const late = await prisma.lateMinute.findMany({ orderBy: { minute: "asc" } });
+    const hours = new Map<number, Date>();
+    const days = new Map<number, Date>();
+    let rows = 0;
+
+    for (const { minute } of late) {
+        // cleared before the roll, so events landing during it mark the minute again
+        await prisma.lateMinute.delete({ where: { minute } });
+
+        try {
+            rows += await rollupMinute(minute);
+        } catch (error) {
+            await prisma.lateMinute.createMany({ data: [{ minute }], skipDuplicates: true });
+            throw error;
+        }
+
+        const hour = floorToHour(minute);
+        const day = floorToDay(minute);
+        hours.set(hour.getTime(), hour);
+        days.set(day.getTime(), day);
+    }
+
+    for (const hour of hours.values()) {
+        if (hour.getTime() + HOUR_MS <= now.getTime()) rows += await rollupHour(hour);
+    }
+
+    for (const day of days.values()) {
+        if (day.getTime() + DAY_MS <= now.getTime()) rows += await rollupDay(day);
+    }
+
+    return rows;
+}
+
 export type SchedulerOptions = {
     intervalMs: number; // how often a tick fires
     lagMinutes: number; // how many closed minutes each tick recomputes
 };
 
 export function createScheduler(options: SchedulerOptions): Scheduler {
-    return createBucketScheduler({
+    return createPeriodicJob({
         intervalMs: options.intervalMs,
-        lag: options.lagMinutes,
-        bucketsToRoll: minutesToRoll,
-        rollBucket: rollupMinute,
+        errorMessage: "rollup tick failed",
+        async onTick(now) {
+            let rows = 0;
+
+            for (const minute of minutesToRoll(now, options.lagMinutes)) {
+                rows += await rollupMinute(minute);
+            }
+
+            return rows + (await rollLateMinutes(now));
+        },
     });
 }
 

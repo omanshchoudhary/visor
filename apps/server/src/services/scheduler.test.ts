@@ -20,6 +20,10 @@ vi.mock("./rollup.ts", async (importOriginal) => ({
 
 vi.mock("../logger.ts", () => ({ logger: { error: vi.fn() } }));
 
+vi.mock("../db.ts", () => ({
+    prisma: { lateMinute: { findMany: vi.fn(() => Promise.resolve([])) } },
+}));
+
 const rolled = vi.mocked(rollupMinute);
 const rolledHour = vi.mocked(rollupHour);
 const rolledDay = vi.mocked(rollupDay);
