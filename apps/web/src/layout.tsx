@@ -1,28 +1,187 @@
-import { NavLink, Outlet } from "react-router";
+import { useEffect, useState } from "react";
+import type { ChangeEvent, ReactNode } from "react";
+import { NavLink, Outlet, useMatch, useNavigate, useSearchParams } from "react-router";
 
-import { Label, Wordmark } from "@visorhq/ui";
+import { Chevron, Label, Wordmark } from "@visorhq/ui";
 
-const links = [
-    { text: "Overview", to: "/" },
-    { text: "Routes", to: "/routes" },
+import { listOrganizations } from "./api/organizations.ts";
+import type { Organization } from "./api/organizations.ts";
+import { listProjects } from "./api/projects.ts";
+import type { Project } from "./api/projects.ts";
+import { DEFAULT_RANGE, parseRange } from "./metrics/format.ts";
+
+type NavItem = { text: string; to: string; end: boolean };
+
+const globalLinks: NavItem[] = [
+    { text: "Overview", to: "/", end: true },
+    { text: "Routes", to: "/routes", end: true },
 ];
 
+type PickerProps = {
+    id: string;
+    label: string;
+    value: string;
+    onChange: (event: ChangeEvent<HTMLSelectElement>) => void;
+    children: ReactNode;
+};
+
+function Picker({ id, label, value, onChange, children }: PickerProps) {
+    return (
+        <span className="relative flex min-w-0">
+            <label htmlFor={id} className="sr-only">
+                {label}
+            </label>
+            <select
+                id={id}
+                value={value}
+                onChange={onChange}
+                className="w-full max-w-[220px] min-w-0 cursor-pointer appearance-none truncate border border-line bg-surface py-1.5 pr-8 pl-3 text-[13px] text-fg outline-none hover:border-line-strong focus-visible:border-accent"
+            >
+                {children}
+            </select>
+            <Chevron className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" />
+        </span>
+    );
+}
+
+function Switcher({
+    organizationId,
+    projectId,
+    query,
+}: {
+    organizationId: string;
+    projectId: string | undefined;
+    query: string;
+}) {
+    const navigate = useNavigate();
+    const [organizations, setOrganizations] = useState<Organization[]>([]);
+    const [projects, setProjects] = useState<{ organizationId: string; list: Project[] }>({
+        organizationId,
+        list: [],
+    });
+
+    useEffect(() => {
+        let ignore = false;
+
+        async function load() {
+            try {
+                const [orgs, list] = await Promise.all([
+                    listOrganizations(),
+                    listProjects(organizationId),
+                ]);
+                if (!ignore) {
+                    setOrganizations(orgs);
+                    setProjects({ organizationId, list });
+                }
+            } catch {
+                if (!ignore) setProjects({ organizationId, list: [] });
+            }
+        }
+
+        void load();
+
+        return () => {
+            ignore = true;
+        };
+    }, [organizationId, projectId]);
+
+    const current = organizations.find((organization) => organization.id === organizationId);
+    const list = projects.organizationId === organizationId ? projects.list : [];
+
+    if (current === undefined) {
+        return null;
+    }
+
+    return (
+        <div className="flex min-w-0 items-center gap-2">
+            <Picker
+                id="switch-organization"
+                label="Organization"
+                value={organizationId}
+                onChange={(event) => void navigate(`/orgs/${event.target.value}`)}
+            >
+                {organizations.map((organization) => (
+                    <option key={organization.id} value={organization.id}>
+                        {organization.name}
+                    </option>
+                ))}
+            </Picker>
+            <span className="text-muted" aria-hidden="true">
+                /
+            </span>
+            <Picker
+                id="switch-project"
+                label="Project"
+                value={projectId ?? ""}
+                onChange={(event) =>
+                    void navigate(`/orgs/${organizationId}/projects/${event.target.value}${query}`)
+                }
+            >
+                {projectId === undefined ? (
+                    <option value="" disabled>
+                        {list.length === 0 ? "No projects" : "Choose a project"}
+                    </option>
+                ) : null}
+                {list.map((project) => (
+                    <option key={project.id} value={project.id}>
+                        {project.name}
+                    </option>
+                ))}
+            </Picker>
+        </div>
+    );
+}
+
 export function AppLayout() {
+    const orgMatch = useMatch("/orgs/:organizationId/*");
+    const projectMatch = useMatch("/orgs/:organizationId/projects/:projectId/*");
+    const [params] = useSearchParams();
+
+    const organizationId = orgMatch?.params.organizationId;
+    const projectId = projectMatch?.params.projectId;
+    const range = parseRange(params.get("range"));
+    const query = range === DEFAULT_RANGE ? "" : `?range=${range}`;
+
+    const links: NavItem[] =
+        organizationId !== undefined && projectId !== undefined
+            ? [
+                  {
+                      text: "Overview",
+                      to: `/orgs/${organizationId}/projects/${projectId}${query}`,
+                      end: true,
+                  },
+                  {
+                      text: "Routes",
+                      to: `/orgs/${organizationId}/projects/${projectId}/routes${query}`,
+                      end: false,
+                  },
+              ]
+            : globalLinks;
+
     return (
         <div className="min-h-screen bg-bg text-fg">
-            <header className="flex h-16 items-center justify-between border-b border-line px-5 lg:px-10">
+            <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-line px-5 py-3 lg:px-10">
                 <div className="flex items-center gap-4">
                     <NavLink to="/" aria-label="Visor home">
                         <Wordmark />
                     </NavLink>
                     <Label className="hidden border-l border-line pl-4 md:inline">Dashboard</Label>
                 </div>
+                {organizationId === undefined ? null : (
+                    <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
+                        <Switcher
+                            organizationId={organizationId}
+                            projectId={projectId}
+                            query={query}
+                        />
+                    </div>
+                )}
                 <nav className="flex gap-8 text-[13px] text-fg-2">
                     {links.map((link) => (
                         <NavLink
-                            key={link.to}
+                            key={link.text}
                             to={link.to}
-                            end
+                            end={link.end}
                             className={({ isActive }) => (isActive ? "text-fg" : "hover:text-fg")}
                         >
                             {link.text}

@@ -10,6 +10,7 @@ import type { StatusTone } from "./activity-format.ts";
 
 const WAITING_POLL_MS = 3000;
 const LIVE_POLL_MS = 10_000;
+const ARRIVED_MS = 60_000;
 
 const toneText: Record<StatusTone, string> = {
     good: "text-good",
@@ -17,10 +18,15 @@ const toneText: Record<StatusTone, string> = {
     critical: "text-critical",
 };
 
-function useActivity(organizationId: string, projectId: string) {
+function useActivity(organizationId: string, projectId: string, onArrived?: () => void) {
     const [activity, setActivity] = useState<Activity | undefined>(undefined);
     const [failed, setFailed] = useState(false);
     const [justArrived, setJustArrived] = useState(false);
+    const onArrivedRef = useRef(onArrived);
+
+    useEffect(() => {
+        onArrivedRef.current = onArrived;
+    }, [onArrived]);
 
     useEffect(() => {
         let ignore = false;
@@ -29,6 +35,7 @@ function useActivity(organizationId: string, projectId: string) {
         // only celebrate when the switch happens in front of the user, not on every visit
         let sawWaiting = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let arrivedTimer: ReturnType<typeof setTimeout> | undefined;
 
         async function poll() {
             if (inFlight) return;
@@ -42,7 +49,12 @@ function useActivity(organizationId: string, projectId: string) {
                         if (ignore) return;
                         live = next.lastEvent !== null;
                         if (!live) sawWaiting = true;
-                        if (live && sawWaiting) setJustArrived(true);
+                        if (live && sawWaiting) {
+                            sawWaiting = false;
+                            setJustArrived(true);
+                            onArrivedRef.current?.();
+                            arrivedTimer = setTimeout(() => setJustArrived(false), ARRIVED_MS);
+                        }
                         setActivity(next);
                         setFailed(false);
                     } catch {
@@ -68,6 +80,7 @@ function useActivity(organizationId: string, projectId: string) {
         return () => {
             ignore = true;
             clearTimeout(timer);
+            clearTimeout(arrivedTimer);
             document.removeEventListener("visibilitychange", onVisible);
         };
     }, [organizationId, projectId]);
@@ -293,6 +306,8 @@ type ProjectActivityProps = {
     projectId: string;
     hasIngestKey: boolean;
     revealedKey: string | undefined;
+    onFirstEvent?: () => void;
+    children?: ReactNode;
 };
 
 export function ProjectActivity({
@@ -300,8 +315,10 @@ export function ProjectActivity({
     projectId,
     hasIngestKey,
     revealedKey,
+    onFirstEvent,
+    children,
 }: ProjectActivityProps) {
-    const { activity, failed, justArrived } = useActivity(organizationId, projectId);
+    const { activity, failed, justArrived } = useActivity(organizationId, projectId, onFirstEvent);
 
     if (activity === undefined) {
         return null;
@@ -311,5 +328,10 @@ export function ProjectActivity({
         return <Waiting hasIngestKey={hasIngestKey} revealedKey={revealedKey} failed={failed} />;
     }
 
-    return <Live lastEvent={activity.lastEvent} justArrived={justArrived} failed={failed} />;
+    return (
+        <>
+            <Live lastEvent={activity.lastEvent} justArrived={justArrived} failed={failed} />
+            {children}
+        </>
+    );
 }

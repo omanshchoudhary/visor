@@ -8,6 +8,7 @@ import { createApiKey, listApiKeys, revokeApiKey } from "../api/api-keys.ts";
 import type { ApiKey, ApiKeyType, CreatedApiKey } from "../api/api-keys.ts";
 import { getProject } from "../api/projects.ts";
 import type { Project } from "../api/projects.ts";
+import { OverviewDashboard } from "../components/overview-dashboard.tsx";
 import { ProjectActivity } from "../components/project-activity.tsx";
 import { Spinner } from "../components/spinner.tsx";
 import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
@@ -116,8 +117,8 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
                     onChange={(event) => setType(event.target.value as ApiKeyType)}
                     className={FIELD_CLASS}
                 >
-                    <option value="INGEST">Ingest — write only, for the SDK</option>
-                    <option value="READ">Read — read only, for MCP</option>
+                    <option value="INGEST">Ingest: write only, for the SDK</option>
+                    <option value="READ">Read: read only, for MCP</option>
                 </select>
             </div>
             {error === undefined ? null : (
@@ -130,7 +131,7 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
                 disabled={submitting || name.trim() === ""}
                 className="self-start bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg disabled:opacity-60"
             >
-                {submitting ? "Creating…" : "Create key"}
+                {submitting ? "Creating..." : "Create key"}
             </button>
         </form>
     );
@@ -155,7 +156,7 @@ function ApiKeyRow({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: () => Promi
             <div className="flex min-w-0 flex-col gap-1">
                 <span className="text-sm text-fg">{apiKey.name}</span>
                 <span className="text-xs text-muted">
-                    {apiKey.keyPrefix}… · last used {formatDate(apiKey.lastUsedAt)}
+                    {apiKey.keyPrefix}... · Last used {formatDate(apiKey.lastUsedAt)}
                 </span>
             </div>
             <div className="flex items-center gap-5">
@@ -169,7 +170,7 @@ function ApiKeyRow({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: () => Promi
                                 onClick={() => void revoke()}
                                 className="text-xs text-critical disabled:opacity-60"
                             >
-                                {revoking ? "Revoking…" : "Confirm"}
+                                {revoking ? "Revoking..." : "Confirm"}
                             </button>
                             <button
                                 type="button"
@@ -256,6 +257,14 @@ function ProjectPageContent({
         };
     }, [organizationId, projectId]);
 
+    async function refreshKeys() {
+        try {
+            setKeys(await listApiKeys(organizationId, projectId));
+        } catch {
+            return;
+        }
+    }
+
     function onCreated(key: CreatedApiKey) {
         setCreated(key);
         setKeys((current) => [...(current ?? []), key]);
@@ -284,7 +293,7 @@ function ProjectPageContent({
     }
 
     if (project === undefined || keys === undefined) {
-        return <Spinner label="Loading keys…" />;
+        return <Spinner label="Loading keys..." />;
     }
 
     return (
@@ -313,7 +322,10 @@ function ProjectPageContent({
                 projectId={projectId ?? ""}
                 hasIngestKey={keys.some((key) => key.type === "INGEST" && key.revokedAt === null)}
                 revealedKey={created?.type === "INGEST" ? created.key : undefined}
-            />
+                onFirstEvent={() => void refreshKeys()}
+            >
+                <OverviewDashboard organizationId={organizationId} projectId={projectId} />
+            </ProjectActivity>
             {keys.length === 0 ? (
                 <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
                     No keys yet. An ingest key lets the SDK send events. A read key lets MCP read
