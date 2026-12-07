@@ -7,10 +7,12 @@ import { ForgotPassword } from "./pages/forgot-password.tsx";
 import { Login } from "./pages/login.tsx";
 import { NotFound } from "./pages/not-found.tsx";
 import { OrganizationPage } from "./pages/organization.tsx";
+import { ProjectRoutesPage } from "./pages/project-routes.tsx";
 import { ProjectPage } from "./pages/project.tsx";
 import { Overview } from "./pages/overview.tsx";
 import { Register } from "./pages/register.tsx";
 import { ResetPassword } from "./pages/reset-password.tsx";
+import { RouteDetailPage } from "./pages/route-detail.tsx";
 import { RoutesPage } from "./pages/routes.tsx";
 
 export const router = createBrowserRouter([
@@ -25,6 +27,14 @@ export const router = createBrowserRouter([
                     {
                         path: "/orgs/:organizationId/projects/:projectId",
                         element: <ProjectPage />,
+                    },
+                    {
+                        path: "/orgs/:organizationId/projects/:projectId/routes",
+                        element: <ProjectRoutesPage />,
+                    },
+                    {
+                        path: "/orgs/:organizationId/projects/:projectId/routes/detail",
+                        element: <RouteDetailPage />,
                     },
                     { path: "/routes", element: <RoutesPage /> },
                 ],
