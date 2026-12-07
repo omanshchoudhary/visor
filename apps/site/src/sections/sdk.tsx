@@ -12,41 +12,21 @@ type Option = {
 const options: Option[] = [
     { name: "key", def: "Required", code: false, does: "Ingest key for the project" },
     {
-        name: "endpoint",
-        def: "Hosted Visor",
+        name: "url",
+        def: "Required",
         code: false,
-        does: "Where batches go; point it at your own server",
+        does: "Base URL of your Visor server",
     },
-    {
-        name: "release",
-        def: "From CI env",
-        code: false,
-        does: "Commit tagged on every event and error",
-    },
+    { name: "batchSize", def: "50", code: true, does: "Events sent in each batch" },
+    { name: "capacity", def: "1000", code: true, does: "Maximum events held in memory" },
     { name: "flushIntervalMs", def: "5000", code: true, does: "How often a batch is sent" },
+    { name: "maxRetries", def: "3", code: true, does: "Retries after a failed send" },
+    { name: "onError", def: "Optional", code: false, does: "Called once when an outage begins" },
     {
-        name: "maxQueueSize",
-        def: "10000",
+        name: "flushOnExit",
+        def: "true",
         code: true,
-        does: "Hard cap; past it, the oldest events are dropped and counted",
-    },
-    {
-        name: "sampleRate",
-        def: "1",
-        code: true,
-        does: "Share of successful requests kept; errors are always kept",
-    },
-    {
-        name: "redact",
-        def: "Built-in list",
-        code: false,
-        does: "Extra keys to scrub from error context before sending",
-    },
-    {
-        name: "debug",
-        def: "false",
-        code: true,
-        does: "Log SDK problems to stderr once, not per request",
+        does: "Flushes queued events on SIGTERM or SIGINT",
     },
 ];
 
@@ -54,17 +34,14 @@ const records = [
     <>
         The route template: <span className="text-fg">/users/:id</span>, never /users/42.
     </>,
-    "Status code, duration and timestamp for every request.",
-    "Thrown and next(err) errors, with type, message and stack.",
-    "The release it ran under, from config or the CI environment.",
-    "How many events it had to drop, so a gap is visible, not silent.",
+    "Method, status code, duration and timestamp for every request.",
 ];
 
 const never = [
     "Read headers, bodies, cookies or query values.",
     "Block a request or wait on the network.",
-    "Throw into your app; a problem is logged once, not per request.",
-    "Grow without bound; the queue has a hard cap.",
+    "Throw into your app; a failed send is reported once per outage, not per request.",
+    "Grow without bound; past capacity, the oldest events are dropped.",
     "Pull in dependencies: zero at runtime, no native code.",
 ];
 
@@ -88,9 +65,9 @@ export function Sdk() {
                         Mount it. Forget it.
                     </h2>
                     <p className="text-sm leading-[1.75] text-fg-2">
-                        The middleware sits after your routes and before your error handler. It
-                        never blocks, never throws into your app, and holds a bounded queue in
-                        memory. Everything else is a default you can change.
+                        Mount it before your routes. It never blocks, never throws into your app,
+                        and holds a bounded queue in memory. Set the server URL and key; everything
+                        else is a default you can change.
                     </p>
                     <div className="border border-line-strong bg-panel">
                         <div className="flex items-center justify-between border-b border-line px-[18px] py-2.5">
@@ -107,11 +84,10 @@ export function Sdk() {
                             <span className={kw}>const</span> app = express();{"\n\n"}
                             app.use(visor({"{"}
                             {"\n"}
+                            {"    "}url: process.env.VISOR_URL,{"\n"}
                             {"    "}key: process.env.VISOR_KEY,{"\n"}
-                            {"    "}release: process.env.GIT_SHA,{"\n"}
                             {"}"}));{"\n\n"}
                             app.get(<span className={str}>"/orders/:id"</span>, getOrder);{"\n\n"}
-                            app.use(visor.errors());{"\n"}
                             app.listen(3000);
                         </pre>
                     </div>
@@ -120,7 +96,7 @@ export function Sdk() {
                     <div className="flex justify-between gap-6 border-b border-line px-6 py-[18px]">
                         <Label className="text-fg">Options</Label>
                         <Label className="hidden text-right sm:inline">
-                            Every one has a safe default
+                            Required values and safe defaults
                         </Label>
                     </div>
                     <div className="label hidden grid-cols-[150px_120px_minmax(0,1fr)] gap-4 border-b border-line px-6 py-2.5 md:grid">
