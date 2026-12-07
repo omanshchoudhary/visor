@@ -41,6 +41,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @visorhq/node build
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm format:check
