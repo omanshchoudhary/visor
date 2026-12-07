@@ -30,9 +30,9 @@ function RevealedKey({ created, onDismiss }: { created: CreatedApiKey; onDismiss
     }
 
     return (
-        <div className="flex max-w-[720px] flex-col gap-4 border border-accent bg-panel px-6 py-5">
+        <div className="flex max-w-[720px] flex-col gap-4 border border-accent-text bg-panel px-6 py-5">
             <div className="flex flex-col gap-2">
-                <Label className="text-accent">Copy this key now</Label>
+                <Label className="text-accent-text">Copy this key now</Label>
                 <p className="text-[13px] leading-[1.7] text-fg-2">
                     This is the only time {created.name} is shown in full. Once you leave this page
                     it can never be read again, only revoked and replaced.

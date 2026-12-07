@@ -8,6 +8,7 @@ import { listOrganizations } from "./api/organizations.ts";
 import type { Organization } from "./api/organizations.ts";
 import { listProjects } from "./api/projects.ts";
 import type { Project } from "./api/projects.ts";
+import { ThemeToggle } from "./components/theme-toggle.tsx";
 import { DEFAULT_RANGE, parseRange } from "./metrics/format.ts";
 
 type NavItem = { text: string; to: string; end: boolean };
@@ -35,7 +36,7 @@ function Picker({ id, label, value, onChange, children }: PickerProps) {
                 id={id}
                 value={value}
                 onChange={onChange}
-                className="w-full max-w-[220px] min-w-0 cursor-pointer appearance-none truncate border border-line bg-surface py-1.5 pr-8 pl-3 text-[13px] text-fg outline-none hover:border-line-strong focus-visible:border-accent"
+                className="w-full max-w-[220px] min-w-0 cursor-pointer appearance-none truncate border border-line bg-surface py-1.5 pr-8 pl-3 text-[13px] text-fg outline-none hover:border-line-strong focus-visible:border-focus"
             >
                 {children}
             </select>
@@ -176,18 +177,23 @@ export function AppLayout() {
                         />
                     </div>
                 )}
-                <nav className="flex gap-8 text-[13px] text-fg-2">
-                    {links.map((link) => (
-                        <NavLink
-                            key={link.text}
-                            to={link.to}
-                            end={link.end}
-                            className={({ isActive }) => (isActive ? "text-fg" : "hover:text-fg")}
-                        >
-                            {link.text}
-                        </NavLink>
-                    ))}
-                </nav>
+                <div className="flex items-center gap-5 sm:gap-8">
+                    <nav className="flex gap-6 text-[13px] text-fg-2 sm:gap-8">
+                        {links.map((link) => (
+                            <NavLink
+                                key={link.text}
+                                to={link.to}
+                                end={link.end}
+                                className={({ isActive }) =>
+                                    isActive ? "text-fg" : "hover:text-fg"
+                                }
+                            >
+                                {link.text}
+                            </NavLink>
+                        ))}
+                    </nav>
+                    <ThemeToggle />
+                </div>
             </header>
             <main className="px-5 py-8 lg:px-10">
                 <Outlet />

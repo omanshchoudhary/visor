@@ -167,7 +167,7 @@ export function TrafficChart({ points, range }: ChartProps) {
                         stroke={BLUE}
                         strokeWidth={1.5}
                         fill={BLUE}
-                        fillOpacity={0.12}
+                        fillOpacity="var(--chart-area-opacity)"
                         isAnimationActive={false}
                         activeDot={{ r: 3, strokeWidth: 0 }}
                     />
@@ -215,7 +215,7 @@ export function ErrorsChart({ points, range }: ChartProps) {
                         stroke={CRITICAL}
                         strokeWidth={1.5}
                         fill={CRITICAL}
-                        fillOpacity={0.12}
+                        fillOpacity="var(--chart-area-opacity)"
                         isAnimationActive={false}
                         activeDot={{ r: 3, strokeWidth: 0 }}
                     />

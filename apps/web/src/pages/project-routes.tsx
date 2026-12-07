@@ -211,7 +211,7 @@ function RoutesTable({ routes, state, range, organizationId, projectId, onChange
                                                 aria-hidden="true"
                                                 className={cx(
                                                     "inline-flex w-2.5",
-                                                    active ? "text-accent" : "invisible",
+                                                    active ? "text-accent-text" : "invisible",
                                                 )}
                                             >
                                                 {active && state.dir === "asc" ? (
@@ -248,7 +248,7 @@ function RoutesTable({ routes, state, range, organizationId, projectId, onChange
                                     <td className="px-4 py-3 align-top">
                                         <Link
                                             to={href}
-                                            className="break-all text-fg underline-offset-4 hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                                            className="break-all text-fg underline-offset-4 hover:text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-focus"
                                         >
                                             {route.route}
                                         </Link>
@@ -338,7 +338,7 @@ function PhoneList({ rows, state, hrefFor, onChange }: PhoneListProps) {
                         >
                             <Link
                                 to={hrefFor(route)}
-                                className="flex flex-col gap-3 px-4 py-3.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent"
+                                className="flex flex-col gap-3 px-4 py-3.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus"
                             >
                                 <span className="flex items-baseline gap-3 text-[13px]">
                                     <span className="shrink-0 text-fg-2">{route.method}</span>

@@ -33,7 +33,7 @@ export function RouteDetailPage() {
     const back = (
         <Link
             to={routesPath(organizationId, projectId, range)}
-            className="w-fit text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+            className="w-fit text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
         >
             ← All routes
         </Link>

@@ -188,7 +188,7 @@ type WaitingProps = {
 function Waiting({ hasIngestKey, revealedKey, failed }: WaitingProps) {
     const url = window.location.origin;
     const kw = "text-muted";
-    const str = "text-accent";
+    const str = "text-accent-text";
 
     return (
         <section

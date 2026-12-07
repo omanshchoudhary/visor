@@ -15,9 +15,9 @@ export function RangeChips({ range, onChange }: { range: Range; onChange: (next:
                     title={RANGE_NAMES[option]}
                     onClick={() => onChange(option)}
                     className={cx(
-                        "-ml-px border px-3.5 py-2 text-xs first:ml-0 focus-visible:relative focus-visible:outline-2 focus-visible:outline-accent",
+                        "-ml-px border px-3.5 py-2 text-xs first:ml-0 focus-visible:relative focus-visible:outline-2 focus-visible:outline-focus",
                         option === range
-                            ? "z-[1] border-accent bg-accent text-accent-fg"
+                            ? "z-[1] border-accent-text bg-accent text-accent-fg"
                             : "border-line-strong text-fg-2 hover:text-fg",
                     )}
                 >
