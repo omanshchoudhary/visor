@@ -12,7 +12,6 @@ import { floorToHour, floorToMinute } from "./rollup.ts";
 import { createScheduler } from "./scheduler.ts";
 
 const MINUTE_MS = 60_000;
-const HOUR_MS = 3_600_000;
 
 function event(startedAt: number): RequestEvent {
     return {
@@ -64,8 +63,11 @@ describe("late events", () => {
     });
 
     it("rolls the closed hour a late minute belongs to", async () => {
-        const previousHour = floorToHour(new Date()).getTime() - HOUR_MS;
-        const startedAt = Math.max(previousHour + 30 * MINUTE_MS, Date.now() - 55 * MINUTE_MS);
+        const thisHour = floorToHour(new Date()).getTime();
+        const startedAt = Math.min(
+            Math.max(thisHour - 30 * MINUTE_MS, Date.now() - 55 * MINUTE_MS),
+            thisHour - 1,
+        );
         const hour = floorToHour(new Date(startedAt));
 
         await send([event(startedAt)]);
