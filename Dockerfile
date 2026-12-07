@@ -15,13 +15,13 @@ RUN pnpm --filter @visorhq/web build
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm --filter @visorhq/server deploy --prod --store-dir /pnpm/store /app/out/server
 
+FROM caddy:2-alpine AS web
+COPY apps/web/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/apps/web/dist /srv
+
 FROM runtime AS server
 ENV NODE_ENV=production
 COPY --from=build /app/out/server .
 USER node
 EXPOSE 3000
 CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node dist/index.js"]
-
-FROM caddy:2-alpine AS web
-COPY apps/web/Caddyfile /etc/caddy/Caddyfile
-COPY --from=build /app/apps/web/dist /srv
