@@ -8,6 +8,8 @@ import { api } from "../api/client.ts";
 import { useAuth } from "../auth/context.ts";
 import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
+const DEMO_INSTANCE = import.meta.env.VITE_DEMO_INSTANCE === "true";
+
 export function Register() {
     const { user, login } = useAuth();
     const location = useLocation();
@@ -49,6 +51,19 @@ export function Register() {
                 <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] text-fg">
                     Create an account
                 </h1>
+                {DEMO_INSTANCE && (
+                    <p className="border border-line-strong bg-panel px-4 py-3 text-xs leading-[1.6] text-fg-2">
+                        This is a free demo of Visor. It's slow, can't send email, and its data may
+                        be wiped. Don't point production apps at it.{" "}
+                        <a
+                            href="https://github.com/omanshchoudhary/visor#readme"
+                            className="text-fg underline underline-offset-4"
+                        >
+                            Self-host Visor
+                        </a>{" "}
+                        for real use.
+                    </p>
+                )}
                 <form onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
                         <label htmlFor="name" className="label">
