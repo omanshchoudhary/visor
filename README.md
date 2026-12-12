@@ -20,6 +20,45 @@ your express app ──▶ visor sdk ──▶ batch ──▶ ingest api ──
 
 The SDK runs inside your app and records how each request finished. Batches reach the ingest API with a write-only key. Postgres is the whole storage layer. The same data is read back by a dashboard over a login session, and by an MCP server over a read-only key.
 
+## Using the SDK
+
+```ts
+import express from "express";
+import { visor } from "@visorhq/node";
+
+const app = express();
+
+app.use(
+    visor({
+        url: process.env.VISOR_URL,
+        key: process.env.VISOR_KEY,
+    }),
+);
+```
+
+Mount it before your routes. It records the route template (`/users/:id`, never `/users/42`), method, status, duration and timestamp of every request. It never reads headers, bodies, cookies or query values, never blocks a request, and never throws into your app.
+
+| Option            | Default  | Does                                       |
+| ----------------- | -------- | ------------------------------------------ |
+| `key`             | Required | Ingest key for the project                 |
+| `url`             | Required | Base URL of your Visor server              |
+| `batchSize`       | `50`     | Events sent in each batch                  |
+| `capacity`        | `1000`   | Maximum events held in memory              |
+| `flushIntervalMs` | `5000`   | How often a batch is sent                  |
+| `maxRetries`      | `3`      | Retries after a failed send                |
+| `onError`         | Optional | Called once when an outage begins          |
+| `flushOnExit`     | `true`   | Flushes queued events on SIGTERM or SIGINT |
+
+## Why Visor
+
+|                       | Logs and grep             | Hosted APM suite               | Visor                          |
+| --------------------- | ------------------------- | ------------------------------ | ------------------------------ |
+| Setup                 | Already there             | Agent, config, onboarding call | One middleware line            |
+| When something breaks | A line, if you logged it  | Traces and dashboards          | The route, the stack, the alert |
+| Who owns the data     | You                       | The vendor                     | You                            |
+| Your coding agent     | Pastes from your terminal | Sometimes, through a plugin    | Read-only MCP, scoped to a key |
+| Cost                  | Your time                 | Per host or per seat           | Free, open source              |
+
 ## Running it locally
 
 Requires Node 26 (see `.nvmrc`), pnpm 12 and Docker.
@@ -80,6 +119,10 @@ Latency is stored as a histogram of 17 bands that double in width, so p50, p95 a
 ## Contributing
 
 Visor is open source but doesn't accept pull requests. Bug reports and ideas are welcome as issues. Security issues go through [SECURITY.md](SECURITY.md), not public issues.
+
+## Support
+
+The hosted demo runs on free plans. If Visor saves you time, you can [buy me a coffee](https://buymeacoffee.com/omanshchoudhary) to help keep it running.
 
 ## Licence
 
