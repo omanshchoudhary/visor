@@ -1,5 +1,7 @@
 import { Button, Label, SectionHeader } from "@visorhq/ui";
 
+import { registerUrl } from "../app-url.ts";
+
 import { reveal } from "../reveal.ts";
 
 const hostedSteps = [
@@ -16,24 +18,11 @@ const compose = [
     ["#", "Dashboard on localhost:8080 · migrations run on start"],
 ];
 
-const fits = [
-    ["A side-project API", "Know when it breaks without running a pager rotation."],
-    [
-        "A small team with no observability",
-        "Routes, errors and deploys on one screen by the afternoon.",
-    ],
-    [
-        "An agency running many client APIs",
-        "One org per client, one key per project, one dashboard.",
-    ],
-    ["A team that ships with agents", "The fix loop closes without anyone copying logs around."],
-];
-
 export function WaysIn() {
     return (
         <section id="self-host">
             <SectionHeader
-                index="08"
+                index="05"
                 title="Pick a way in"
                 note="Hosted in a minute, or your own server in one command."
             />
@@ -54,12 +43,22 @@ export function WaysIn() {
                             </li>
                         ))}
                     </ol>
-                    <div className="flex flex-wrap gap-3">
-                        <Button href="#top">Create an account</Button>
-                        <Button variant="secondary" href="#top">
-                            Open the live demo
-                        </Button>
-                    </div>
+                    {registerUrl && (
+                        <div className="flex flex-wrap gap-3">
+                            <Button href={registerUrl}>Create an account</Button>
+                        </div>
+                    )}
+                    <p className="text-xs leading-[1.6] text-muted">
+                        Hosted runs on a free demo server: slow, no email, and data may be wiped.
+                        For anything you rely on, self-host. If it helps you,{" "}
+                        <a
+                            href="https://buymeacoffee.com/omanshchoudhary"
+                            className="text-fg-2 underline decoration-line-strong underline-offset-[3px] hover:decoration-accent"
+                        >
+                            buy me a coffee
+                        </a>{" "}
+                        to keep it running.
+                    </p>
                 </div>
                 <div {...reveal(1)} className="flex flex-col gap-5 px-6 py-12 lg:pr-14 lg:pl-10">
                     <Label className="text-accent">Self-host</Label>
@@ -82,18 +81,6 @@ export function WaysIn() {
                         and public sign-up can be switched off. Upgrade by pulling the next tag.
                     </p>
                 </div>
-            </div>
-            <div className="grid grid-cols-1 border-b border-line sm:grid-cols-2 lg:grid-cols-4">
-                {fits.map(([who, what], i) => (
-                    <div
-                        key={who}
-                        {...reveal(i)}
-                        className={`flex flex-col gap-2 px-6 py-7 lg:px-8 ${i < fits.length - 1 ? "border-b border-line lg:border-r lg:border-b-0" : ""} ${i % 2 === 0 ? "sm:border-r sm:border-line" : ""}`}
-                    >
-                        <span className="text-[13px] text-fg">{who}</span>
-                        <span className="text-xs leading-[1.6] text-muted">{what}</span>
-                    </div>
-                ))}
             </div>
         </section>
     );

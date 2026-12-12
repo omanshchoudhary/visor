@@ -6,32 +6,32 @@ const rows = [
     [
         "Routes",
         "Every endpoint, ranked.",
-        "Volume, error rate and p50 / p95 / p99 per route template. Unmatched routes share one bucket, so the list stays bounded.",
+        "Volume, error rate and p50 / p95 / p99 for every route.",
     ],
     [
         "Errors",
         "Stack traces, grouped.",
-        "Occurrences of the same bug fold into one issue with first seen, last seen and affected routes. Secrets are scrubbed before they leave your process.",
+        "The same bug folds into one issue, with secrets scrubbed in your process.",
     ],
     [
         "Deploys",
         "Errors started after a1f9c2e.",
-        "Every event carries the release it came from. Compare error rate and p95 before and after any deploy, and see which one made things worse.",
+        "Compare error rate and p95 before and after any deploy.",
     ],
     [
         "Alerts",
         "Once when it fires. Once when it recovers.",
-        "Error rate, p95, new issue, regression. Email or Slack, with a cooldown so a flapping route cannot spam the channel.",
+        "Email or Slack, with a cooldown so a flapping route cannot spam you.",
     ],
     [
         "MCP",
         "Evidence for your coding agent.",
-        "Read-only tools: health, issues, route stats, deploy comparisons. Scoped to a key. Visor never touches your code and runs no model of its own.",
+        "Read-only tools scoped to a key. Visor never touches your code.",
     ],
     [
         "Self-host",
         "Postgres, server, web. Nothing else.",
-        "One compose file. No Redis, no queue, no vendor. The hosted demo runs the exact setup you get.",
+        "One compose file. No Redis, no queue, no vendor.",
     ],
 ];
 
@@ -39,7 +39,7 @@ export function WhatYouGet() {
     return (
         <section>
             <SectionHeader
-                index="03"
+                index="02"
                 title="What you get"
                 note="The parts that matter. No dashboard theatre."
             />

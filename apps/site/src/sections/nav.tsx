@@ -1,15 +1,19 @@
 import { ArrowUpRight, Button, Label, Wordmark } from "@visorhq/ui";
 
+import { loginUrl } from "../app-url.ts";
+import { formatStars, useStars } from "../stars.ts";
+
 const links = [
     ["How it works", "#how-it-works"],
     ["SDK", "#sdk"],
     ["Agents", "#agents"],
-    ["Why", "#why"],
     ["Self-host", "#self-host"],
     ["Docs", "https://github.com/omanshchoudhary/visor#readme"],
 ];
 
 export function Nav() {
+    const stars = useStars();
+
     return (
         <header className="flex h-16 items-center justify-between border-b border-line px-5 lg:px-10">
             <div className="flex items-center gap-4">
@@ -31,6 +35,11 @@ export function Nav() {
                 <Label className="hidden border border-line px-3 py-2 text-accent sm:inline">
                     Pre-release
                 </Label>
+                {loginUrl && (
+                    <Button variant="secondary" size="sm" href={loginUrl}>
+                        Sign in
+                    </Button>
+                )}
                 <Button
                     variant="secondary"
                     size="sm"
@@ -38,6 +47,13 @@ export function Nav() {
                     icon={<ArrowUpRight />}
                 >
                     GitHub
+                    {stars !== undefined && (
+                        <span className="ml-2 border-l border-line-strong pl-2 text-fg-2">
+                            <span aria-hidden="true">★ </span>
+                            {formatStars(stars)}
+                            <span className="sr-only"> stars</span>
+                        </span>
+                    )}
                 </Button>
             </div>
         </header>

@@ -1,7 +1,14 @@
-import { ArrowDown, ArrowUpRight, Button, Command } from "@visorhq/ui";
+import { ArrowUpRight, Button, Command } from "@visorhq/ui";
 
+import { registerUrl } from "../app-url.ts";
 import { reveal } from "../reveal.ts";
 import { HeroPreview } from "./hero-preview.tsx";
+
+const commitments = [
+    ["1", "line to install"],
+    ["0", "runtime dependencies"],
+    ["1", "command to self-host"],
+];
 
 export function Hero() {
     return (
@@ -45,14 +52,24 @@ export function Hero() {
                         >
                             Star on GitHub
                         </Button>
-                        <Button variant="secondary" href="#self-host" icon={<ArrowDown />}>
-                            Open the live demo
-                        </Button>
+                        {registerUrl && (
+                            <Button variant="secondary" href={registerUrl} icon={<ArrowUpRight />}>
+                                Try it hosted
+                            </Button>
+                        )}
                     </div>
                 </div>
+                <ul {...reveal(4)} className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-fg-2">
+                    {commitments.map(([value, text]) => (
+                        <li key={text} className="flex items-baseline gap-2">
+                            <span className="font-display text-lg font-bold text-fg">{value}</span>
+                            <span>{text}</span>
+                        </li>
+                    ))}
+                </ul>
             </div>
             <div className="relative px-6 pb-14 lg:col-span-5 lg:px-0 lg:pt-24 lg:pb-16">
-                <div {...reveal(4)} className="lg:ml-auto lg:-mr-[100px] lg:w-[560px]">
+                <div {...reveal(5)} className="lg:ml-auto lg:-mr-[100px] lg:w-[560px]">
                     <HeroPreview />
                 </div>
             </div>

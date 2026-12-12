@@ -6,17 +6,17 @@ const steps = [
     {
         tag: "01 / Install",
         title: "Add one line.",
-        body: "Mount the middleware with your ingest key. Every request is recorded with its route template, status and duration, batched in memory and sent in the background. If Visor is down, your app never notices.",
+        body: "Mount the middleware with your ingest key. Requests are batched and sent in the background, so your app never waits on Visor.",
     },
     {
         tag: "02 / Watch",
         title: "See what is slow and what is breaking.",
-        body: "Per-minute rollups with correct p50 and p95. Errors grouped into issues with stack traces, tagged with the commit that shipped them. Alerts by email or Slack: once when it fires, once when it recovers.",
+        body: "Latency, error rate and traffic for every route. Errors grouped with their stack traces, and alerts when something breaks.",
     },
     {
         tag: "03 / Fix",
         title: "Hand the evidence to your agent.",
-        body: "Connect your coding agent over MCP. It reads the failing route, the stack and the commit that caused it, fixes the code, and after the deploy checks Visor to confirm the error rate is back to normal.",
+        body: "Your coding agent reads the failing route and stack over MCP, fixes the code, then checks Visor to confirm the fix held.",
     },
 ];
 

@@ -52,7 +52,7 @@ export function Sdk() {
     return (
         <section id="sdk">
             <SectionHeader
-                index="04"
+                index="03"
                 title="The SDK"
                 note="One middleware. It can never hurt the app it runs in."
             />
