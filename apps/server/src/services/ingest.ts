@@ -1,10 +1,14 @@
-import type { RequestEvent } from "@visorhq/contract";
+import { randomUUID } from "node:crypto";
+
+import type { ErrorEvent, RequestEvent } from "@visorhq/contract";
 
 import { config } from "../config.ts";
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import { authenticateApiKey } from "./access.ts";
+import { culpritOf, fingerprintOf, parseStack } from "./issues.ts";
+import type { StackFrame } from "./issues.ts";
 import { ingestRateLimiter } from "./rate-limit.ts";
 import { floorToMinute } from "./rollup.ts";
 
@@ -79,15 +83,187 @@ async function consumeDailyQuota(
     }
 }
 
+type PreparedError = {
+    event: ErrorEvent;
+    frames: StackFrame[];
+    fingerprint: string;
+    startedAt: Date;
+};
+
+function extent(times: Date[]): { earliest: Date; latest: Date } {
+    const first = times[0];
+
+    if (first === undefined) {
+        throw new Error("Missing timestamps");
+    }
+
+    let earliest = first;
+    let latest = first;
+
+    for (const time of times) {
+        if (time < earliest) earliest = time;
+        if (time > latest) latest = time;
+    }
+
+    return { earliest, latest };
+}
+
+async function issueIdFor(
+    tx: Prisma.TransactionClient,
+    projectId: string,
+    group: PreparedError[],
+): Promise<string> {
+    const first = group[0];
+
+    if (first === undefined) {
+        throw new Error("Missing error group");
+    }
+
+    const { earliest, latest } = extent(group.map((item) => item.startedAt));
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO "Issue" (
+            "id",
+            "projectId",
+            "fingerprint",
+            "type",
+            "message",
+            "culprit",
+            "status",
+            "count",
+            "firstSeenAt",
+            "lastSeenAt"
+        )
+        VALUES (
+            ${randomUUID()},
+            ${projectId},
+            ${first.fingerprint},
+            ${first.event.type},
+            ${first.event.message},
+            ${culpritOf(first.frames, first.event.method, first.event.route)},
+            'OPEN'::"IssueStatus",
+            0,
+            ${earliest},
+            ${latest}
+        )
+        ON CONFLICT ("projectId", "fingerprint")
+        DO UPDATE SET "fingerprint" = EXCLUDED."fingerprint"
+        RETURNING "id"
+    `;
+    const issueId = rows[0]?.id;
+
+    if (issueId === undefined) {
+        throw new Error("Issue insert did not return an id");
+    }
+
+    return issueId;
+}
+
+async function storeErrors(
+    tx: Prisma.TransactionClient,
+    projectId: string,
+    errors: ErrorEvent[],
+    offset: number,
+    receivedAt: number,
+): Promise<number> {
+    const prepared = errors.map((event) => {
+        const frames = parseStack(event.stack);
+
+        return {
+            event,
+            frames,
+            fingerprint: fingerprintOf(event.type, event.message, frames),
+            startedAt: trustedStartedAt(event.startedAt + offset, receivedAt),
+        };
+    });
+    const groups = new Map<string, PreparedError[]>();
+
+    for (const item of prepared) {
+        const group = groups.get(item.fingerprint);
+        if (group === undefined) groups.set(item.fingerprint, [item]);
+        else group.push(item);
+    }
+
+    const issueIds = new Map<string, string>();
+
+    for (const [fingerprint, group] of [...groups].sort(([left], [right]) =>
+        left.localeCompare(right),
+    )) {
+        issueIds.set(fingerprint, await issueIdFor(tx, projectId, group));
+    }
+
+    const inserted = await tx.errorEvent.createManyAndReturn({
+        data: prepared.map((item) => {
+            const issueId = issueIds.get(item.fingerprint);
+
+            if (issueId === undefined) {
+                throw new Error("Missing issue for fingerprint");
+            }
+
+            return {
+                id: item.event.id,
+                projectId,
+                issueId,
+                route: item.event.route,
+                method: item.event.method,
+                type: item.event.type,
+                message: item.event.message,
+                stack: item.frames,
+                startedAt: item.startedAt,
+                receivedAt: new Date(receivedAt),
+            };
+        }),
+        skipDuplicates: true,
+        select: { id: true, issueId: true, startedAt: true },
+    });
+    const byIssue = new Map<string, Date[]>();
+
+    for (const row of inserted) {
+        const times = byIssue.get(row.issueId);
+        if (times === undefined) byIssue.set(row.issueId, [row.startedAt]);
+        else times.push(row.startedAt);
+    }
+
+    const received = new Date(receivedAt);
+
+    for (const [issueId, times] of [...byIssue].sort(([left], [right]) =>
+        left.localeCompare(right),
+    )) {
+        const { earliest, latest } = extent(times);
+
+        await tx.$executeRaw`
+            UPDATE "Issue"
+            SET
+                "count" = "count" + ${times.length},
+                "firstSeenAt" = LEAST("firstSeenAt", ${earliest}),
+                "lastSeenAt" = GREATEST("lastSeenAt", ${latest}),
+                "status" = CASE
+                    WHEN "status" = 'RESOLVED'::"IssueStatus" AND ${latest} > "resolvedAt"
+                        THEN 'OPEN'::"IssueStatus"
+                    ELSE "status"
+                END,
+                "regressedAt" = CASE
+                    WHEN "status" = 'RESOLVED'::"IssueStatus" AND ${latest} > "resolvedAt"
+                        THEN ${received}
+                    ELSE "regressedAt"
+                END
+            WHERE "id" = ${issueId}
+        `;
+    }
+
+    return inserted.length;
+}
+
 export async function storeBatch(
     key: string,
     events: RequestEvent[],
+    errors: ErrorEvent[],
     sentAt?: number,
 ): Promise<IngestResult> {
     const receivedAt = Date.now();
+    const count = events.length + errors.length;
     const { apiKeyId, projectId, organizationId, dailyEventLimit, lastUsedAt } =
         await authenticateApiKey(key, "INGEST");
-    ingestRateLimiter.consume(apiKeyId, events.length);
+    ingestRateLimiter.consume(apiKeyId, count);
     const offset = clockOffset(sentAt, receivedAt);
     const limit = dailyEventLimit ?? config.INGEST_DAILY_EVENT_LIMIT;
     const startedAts = events.map((event) =>
@@ -96,23 +272,28 @@ export async function storeBatch(
     const late = lateMinutes(startedAts, receivedAt);
 
     // one transaction, so a failed insert never eats quota
-    const result = await prisma.$transaction(async (tx) => {
+    const stored = await prisma.$transaction(async (tx) => {
         if (limit !== undefined) {
-            await consumeDailyQuota(tx, organizationId, limit, events.length, receivedAt);
+            await consumeDailyQuota(tx, organizationId, limit, count, receivedAt);
         }
 
-        const stored = await tx.event.createMany({
-            data: events.map((event, index) => ({
-                id: event.id,
-                projectId,
-                route: event.route,
-                method: event.method,
-                statusCode: event.statusCode,
-                durationUs: event.durationUs,
-                startedAt: startedAts[index] ?? new Date(receivedAt),
-            })),
-            skipDuplicates: true,
-        });
+        const storedEvents =
+            events.length === 0
+                ? 0
+                : (
+                      await tx.event.createMany({
+                          data: events.map((event, index) => ({
+                              id: event.id,
+                              projectId,
+                              route: event.route,
+                              method: event.method,
+                              statusCode: event.statusCode,
+                              durationUs: event.durationUs,
+                              startedAt: startedAts[index] ?? new Date(receivedAt),
+                          })),
+                          skipDuplicates: true,
+                      })
+                  ).count;
 
         if (late.length > 0) {
             await tx.lateMinute.createMany({
@@ -121,7 +302,10 @@ export async function storeBatch(
             });
         }
 
-        return stored;
+        const storedErrors =
+            errors.length === 0 ? 0 : await storeErrors(tx, projectId, errors, offset, receivedAt);
+
+        return storedEvents + storedErrors;
     });
 
     if (lastUsedAt === null || receivedAt - lastUsedAt.getTime() >= LAST_USED_THROTTLE_MS) {
@@ -131,8 +315,5 @@ export async function storeBatch(
         });
     }
 
-    return {
-        received: events.length,
-        stored: result.count,
-    };
+    return { received: count, stored };
 }

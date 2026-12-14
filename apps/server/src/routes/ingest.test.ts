@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { EVENT_CONTRACT_VERSION, type RequestEvent } from "@visorhq/contract";
+import { EVENT_CONTRACT_VERSION, type ErrorEvent, type RequestEvent } from "@visorhq/contract";
 
 import { app } from "../app.ts";
 import { prisma } from "../db.ts";
@@ -37,16 +37,41 @@ function event(overrides: Partial<RequestEvent> = {}): RequestEvent {
     };
 }
 
+const ERROR_STACK = [
+    "TypeError: nope",
+    "    at charge (src/checkout.ts:10:4)",
+    "    at pay (node_modules/lib/index.js:2:2)",
+].join("\n");
+
+function errorEvent(overrides: Partial<ErrorEvent> = {}): ErrorEvent {
+    return {
+        id: randomUUID(),
+        route: "/checkout",
+        method: "POST",
+        type: "TypeError",
+        message: "nope",
+        stack: ERROR_STACK,
+        startedAt: Date.now(),
+        ...overrides,
+    };
+}
+
 function send(
     key: string,
     events: RequestEvent[],
     version = EVENT_CONTRACT_VERSION,
     sentAt?: number,
+    errors?: ErrorEvent[],
 ) {
     return request(app)
         .post("/api/ingest")
         .set("Authorization", `Bearer ${key}`)
-        .send({ version, sentAt, events });
+        .send({
+            version,
+            sentAt,
+            events,
+            ...(errors === undefined ? {} : { errors }),
+        });
 }
 
 describe("POST /api/ingest", () => {
@@ -351,5 +376,248 @@ describe("POST /api/ingest", () => {
         await prisma.project.delete({ where: { id: projectId } });
 
         expect(await prisma.event.count()).toBe(0);
+    });
+
+    it("stores an error-only batch as an issue", async () => {
+        const { key, projectId } = await setUpProject();
+        const startedAt = Date.now() - 2_000;
+
+        const response = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ startedAt }),
+        ]);
+        const issue = await prisma.issue.findFirstOrThrow();
+        const stored = await prisma.errorEvent.findFirstOrThrow();
+
+        expect(response.status).toBe(202);
+        expect(response.body).toEqual({ received: 1, stored: 1 });
+        expect(issue).toMatchObject({
+            projectId,
+            type: "TypeError",
+            message: "nope",
+            culprit: "charge (src/checkout.ts)",
+            status: "OPEN",
+            count: 1,
+        });
+        expect(issue.firstSeenAt.getTime()).toBe(startedAt);
+        expect(issue.lastSeenAt.getTime()).toBe(startedAt);
+        expect(stored.issueId).toBe(issue.id);
+        expect(stored.stack).toEqual([
+            { function: "charge", file: "src/checkout.ts", line: 10, column: 4, app: true },
+            {
+                function: "pay",
+                file: "node_modules/lib/index.js",
+                line: 2,
+                column: 2,
+                app: false,
+            },
+        ]);
+    });
+
+    it("stores request events and errors from the same batch", async () => {
+        const { key } = await setUpProject();
+
+        const response = await send(key, [event()], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent(),
+        ]);
+
+        expect(response.status).toBe(202);
+        expect(response.body).toEqual({ received: 2, stored: 2 });
+        expect(await prisma.event.count()).toBe(1);
+        expect(await prisma.errorEvent.count()).toBe(1);
+        expect(await prisma.issue.count()).toBe(1);
+    });
+
+    it("groups errors that share a fingerprint into one issue", async () => {
+        const { key } = await setUpProject();
+        const earlier = Date.now() - 5_000;
+        const later = Date.now() - 1_000;
+
+        const response = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ startedAt: later, message: "first" }),
+            errorEvent({ startedAt: earlier, message: "second" }),
+        ]);
+        const issues = await prisma.issue.findMany();
+
+        expect(response.body).toEqual({ received: 2, stored: 2 });
+        expect(issues).toHaveLength(1);
+        expect(issues[0]).toMatchObject({ count: 2, message: "first" });
+        expect(issues[0]?.firstSeenAt.getTime()).toBe(earlier);
+        expect(issues[0]?.lastSeenAt.getTime()).toBe(later);
+        expect(await prisma.errorEvent.count()).toBe(2);
+    });
+
+    it("groups the same fingerprint across batches", async () => {
+        const { key } = await setUpProject();
+        const earlier = Date.now() - 8_000;
+        const later = Date.now() - 1_000;
+
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [errorEvent({ startedAt: later })]);
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ startedAt: earlier }),
+        ]);
+        const issue = await prisma.issue.findFirstOrThrow();
+
+        expect(await prisma.issue.count()).toBe(1);
+        expect(issue.count).toBe(2);
+        expect(issue.firstSeenAt.getTime()).toBe(earlier);
+        expect(issue.lastSeenAt.getTime()).toBe(later);
+    });
+
+    it("does not count a replayed error batch twice", async () => {
+        const { key } = await setUpProject();
+        const errors = [errorEvent(), errorEvent()];
+
+        const first = await send(key, [], EVENT_CONTRACT_VERSION, undefined, errors);
+        const second = await send(key, [], EVENT_CONTRACT_VERSION, undefined, errors);
+        const issue = await prisma.issue.findFirstOrThrow();
+
+        expect(first.body).toEqual({ received: 2, stored: 2 });
+        expect(second.status).toBe(202);
+        expect(second.body).toEqual({ received: 2, stored: 0 });
+        expect(issue.count).toBe(2);
+        expect(await prisma.errorEvent.count()).toBe(2);
+    });
+
+    it("reopens a resolved issue when a newer occurrence arrives", async () => {
+        const { key } = await setUpProject();
+        const firstAt = Date.now() - 20_000;
+
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ startedAt: firstAt }),
+        ]);
+        const created = await prisma.issue.findFirstOrThrow();
+        const resolvedAt = new Date(firstAt + 5_000);
+        await prisma.issue.update({
+            where: { id: created.id },
+            data: { status: "RESOLVED", resolvedAt },
+        });
+
+        const response = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ startedAt: Date.now() - 1_000 }),
+        ]);
+        const issue = await prisma.issue.findFirstOrThrow();
+
+        expect(response.status).toBe(202);
+        expect(issue.status).toBe("OPEN");
+        expect(issue.count).toBe(2);
+        expect(issue.resolvedAt?.getTime()).toBe(resolvedAt.getTime());
+        expect(issue.regressedAt).not.toBeNull();
+        expect(Math.abs((issue.regressedAt?.getTime() ?? 0) - Date.now())).toBeLessThan(5_000);
+    });
+
+    it("keeps a resolved issue resolved when the occurrence is older", async () => {
+        const { key } = await setUpProject();
+        const resolvedAt = new Date(Date.now() - 5_000);
+        const before = resolvedAt.getTime() - 10_000;
+
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ startedAt: before - 10_000 }),
+        ]);
+        const created = await prisma.issue.findFirstOrThrow();
+        await prisma.issue.update({
+            where: { id: created.id },
+            data: { status: "RESOLVED", resolvedAt },
+        });
+
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [errorEvent({ startedAt: before })]);
+        const issue = await prisma.issue.findFirstOrThrow();
+
+        expect(issue.status).toBe("RESOLVED");
+        expect(issue.regressedAt).toBeNull();
+        expect(issue.count).toBe(2);
+        expect(issue.resolvedAt?.getTime()).toBe(resolvedAt.getTime());
+    });
+
+    it("corrects an error clock that is hours off using sentAt", async () => {
+        const { key } = await setUpProject();
+        const skew = 2 * 60 * 60 * 1000;
+        const sentAt = Date.now() + skew;
+
+        await send(key, [], EVENT_CONTRACT_VERSION, sentAt, [
+            errorEvent({ startedAt: sentAt - 4_000 }),
+        ]);
+        const stored = await prisma.errorEvent.findFirstOrThrow();
+
+        expect(Math.abs(stored.startedAt.getTime() - (Date.now() - 4_000))).toBeLessThan(1_000);
+    });
+
+    it("counts errors toward the daily quota", async () => {
+        const { key, organizationId } = await setUpProject();
+        await prisma.organization.update({
+            where: { id: organizationId },
+            data: { dailyEventLimit: 2 },
+        });
+
+        const accepted = await send(key, [event()], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent(),
+        ]);
+        const refused = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [errorEvent()]);
+        const usage = await prisma.orgDailyUsage.findFirstOrThrow();
+
+        expect(accepted.status).toBe(202);
+        expect(accepted.body).toEqual({ received: 2, stored: 2 });
+        expect(refused.status).toBe(429);
+        expect(refused.body).toEqual({ error: "Daily event quota reached" });
+        expect(await prisma.event.count()).toBe(1);
+        expect(await prisma.errorEvent.count()).toBe(1);
+        expect(usage.events).toBe(2);
+    });
+
+    it("counts errors toward the rate limit", async () => {
+        const { key } = await setUpProject();
+        const batch = () =>
+            send(
+                key,
+                [],
+                EVENT_CONTRACT_VERSION,
+                undefined,
+                Array.from({ length: 100 }, () => errorEvent()),
+            );
+
+        await batch();
+        await batch();
+        const response = await batch();
+
+        expect(response.status).toBe(429);
+        expect(response.headers["retry-after"]).toBe("1");
+        expect(await prisma.errorEvent.count()).toBe(200);
+    });
+
+    it("rejects invalid error fields", async () => {
+        const { key } = await setUpProject();
+
+        const badId = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ id: "nope" }),
+        ]);
+        const longMessage = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ message: "x".repeat(2001) }),
+        ]);
+        const longStack = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ stack: "x".repeat(32_001) }),
+        ]);
+        const tooMany = await send(
+            key,
+            [],
+            EVENT_CONTRACT_VERSION,
+            undefined,
+            Array.from({ length: 101 }, () => errorEvent()),
+        );
+
+        expect(badId.status).toBe(400);
+        expect(longMessage.status).toBe(400);
+        expect(longStack.status).toBe(400);
+        expect(tooMany.status).toBe(400);
+        expect(await prisma.errorEvent.count()).toBe(0);
+        expect(await prisma.issue.count()).toBe(0);
+    });
+
+    it("deletes issues and error events with the project", async () => {
+        const { key, projectId } = await setUpProject();
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [errorEvent()]);
+
+        await prisma.project.delete({ where: { id: projectId } });
+
+        expect(await prisma.issue.count()).toBe(0);
+        expect(await prisma.errorEvent.count()).toBe(0);
     });
 });
