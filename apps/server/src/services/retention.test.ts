@@ -72,7 +72,7 @@ describe("pruneOldData", () => {
 
         const pruned = await pruneOldData(options, now);
 
-        expect(pruned).toEqual({ events: 0, minutes: 1, hours: 1, days: 1 });
+        expect(pruned).toEqual({ events: 0, errors: 0, minutes: 1, hours: 1, days: 1 });
         expect((await prisma.routeMinute.findFirstOrThrow()).minute).toEqual(daysAgo(6));
         expect((await prisma.routeHour.findFirstOrThrow()).hour).toEqual(daysAgo(89));
         expect((await prisma.routeDay.findFirstOrThrow()).day).toEqual(daysAgo(365));
@@ -97,6 +97,39 @@ describe("pruneOldData", () => {
 
         expect(runs[0].events + runs[1].events).toBe(20);
         expect(await prisma.event.count()).toBe(1);
+    });
+
+    it("deletes old error events and keeps the issue", async () => {
+        const issue = await prisma.issue.create({
+            data: {
+                projectId,
+                fingerprint: "checkout-type-error",
+                type: "TypeError",
+                message: "Cannot read property of undefined",
+                culprit: "POST /checkout",
+                firstSeenAt: daysAgo(8),
+                lastSeenAt: now,
+            },
+        });
+        await prisma.errorEvent.createMany({
+            data: [daysAgo(8), daysAgo(1)].map((startedAt) => ({
+                id: randomUUID(),
+                projectId,
+                issueId: issue.id,
+                route: "/checkout",
+                method: "POST",
+                type: "TypeError",
+                message: "Cannot read property of undefined",
+                stack: [],
+                startedAt,
+            })),
+        });
+
+        const pruned = await pruneOldData(options, now);
+
+        expect(pruned.errors).toBe(1);
+        expect(await prisma.errorEvent.count()).toBe(1);
+        expect(await prisma.issue.count()).toBe(1);
     });
 
     it("answers a tick with how many rows it deleted", async () => {

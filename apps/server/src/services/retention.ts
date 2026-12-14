@@ -17,6 +17,7 @@ export type RetentionOptions = {
 
 export type Pruned = {
     events: number;
+    errors: number;
     minutes: number;
     hours: number;
     days: number;
@@ -57,6 +58,13 @@ export async function pruneOldData(options: RetentionOptions, now = new Date()):
                 )`,
             limit,
         ),
+        errors: await deleteInBatches(
+            (batch) => prisma.$executeRaw`
+                DELETE FROM "ErrorEvent" WHERE ctid IN (
+                    SELECT ctid FROM "ErrorEvent" WHERE "startedAt" < ${events} LIMIT ${batch}
+                )`,
+            limit,
+        ),
         minutes: await deleteInBatches(
             (batch) => prisma.$executeRaw`
                 DELETE FROM "RouteMinute" WHERE ctid IN (
@@ -91,7 +99,8 @@ export function createRetentionJob(options: RetentionJobOptions): Scheduler {
         errorMessage: "retention run failed",
         async onTick(now) {
             const pruned = await pruneOldData(options, now);
-            const total = pruned.events + pruned.minutes + pruned.hours + pruned.days;
+            const total =
+                pruned.events + pruned.errors + pruned.minutes + pruned.hours + pruned.days;
             if (total > 0) logger.info({ pruned }, "retention deleted old data");
 
             return total;
