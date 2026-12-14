@@ -1,5 +1,9 @@
-import type { SendBatch } from "./queue.ts";
-import { EVENT_CONTRACT_VERSION, type IngestBatch } from "@visorhq/contract";
+import {
+    EVENT_CONTRACT_VERSION,
+    type ErrorEvent,
+    type IngestBatch,
+    type RequestEvent,
+} from "@visorhq/contract";
 
 export type TransportOptions = {
     url: string; // base url of the visor server
@@ -8,7 +12,7 @@ export type TransportOptions = {
     maxRetries?: number; // default 3
     baseDelayMs?: number; // default 500, first backoff step
     onError?: (error: Error) => void; // called once per failure streak, not per attempt
-    fetchImpl?: typeof fetch; // injectable so tests need no server
+    fetchImpl?: typeof fetch; // injectable so tests need no visor server
 };
 
 function sleep(ms: number): Promise<void> {
@@ -38,7 +42,14 @@ async function serverMessage(response: Response): Promise<string | undefined> {
     return typeof body?.error === "string" ? body.error : undefined;
 }
 
-export function createTransport(options: TransportOptions): SendBatch {
+export type IngestPayload = {
+    events: RequestEvent[];
+    errors: ErrorEvent[];
+};
+
+export function createTransport(
+    options: TransportOptions,
+): (payload: IngestPayload) => Promise<void> {
     const endpoint = `${options.url.replace(/\/+$/, "")}/api/ingest`;
     const timeoutMs = options.timeoutMs ?? 5000;
     const maxRetries = options.maxRetries ?? 3;
@@ -47,12 +58,12 @@ export function createTransport(options: TransportOptions): SendBatch {
 
     // one log line per outage, not one per batch
     let failing = false;
-    // set when the server says stop for a while, like a used up daily quota
+    // set when the visor server says stop for a while, like a used up daily quota
     let pausedUntil = 0;
 
-    return async (events) => {
+    return async (payload) => {
         if (pausedUntil > 0 && Date.now() < pausedUntil) {
-            throw new Error("ingest paused until the server allows it again");
+            throw new Error("ingest paused until the visor server allows it again");
         }
 
         for (let attempt = 0; ; attempt += 1) {
@@ -63,7 +74,8 @@ export function createTransport(options: TransportOptions): SendBatch {
             const batch: IngestBatch = {
                 version: EVENT_CONTRACT_VERSION,
                 sentAt: Date.now(),
-                events,
+                events: payload.events,
+                ...(payload.errors.length > 0 ? { errors: payload.errors } : {}),
             };
 
             try {

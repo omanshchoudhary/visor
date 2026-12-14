@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { EVENT_CONTRACT_VERSION, type RequestEvent } from "@visorhq/contract";
+import { EVENT_CONTRACT_VERSION, type ErrorEvent, type RequestEvent } from "@visorhq/contract";
 
 import { createTransport, type TransportOptions } from "./transport.ts";
 
@@ -46,7 +46,7 @@ describe("createTransport", () => {
     it("posts the batch with the ingest key", async () => {
         const { send, calls } = setUp([response(202)]);
 
-        await send(events);
+        await send({ events, errors: [] });
 
         expect(calls).toHaveLength(1);
         expect(calls[0]?.url).toBe("https://visor.example/api/ingest");
@@ -65,7 +65,7 @@ describe("createTransport", () => {
         vi.spyOn(Date, "now").mockReturnValueOnce(1000).mockReturnValueOnce(2000);
         const { send, calls } = setUp([response(500), response(202)]);
 
-        await send(events);
+        await send({ events, errors: [] });
         vi.restoreAllMocks();
 
         const sentAt = calls.map(
@@ -77,7 +77,7 @@ describe("createTransport", () => {
     it("does not double the slash when the url ends with one", async () => {
         const { send, calls } = setUp([response(202)], { url: "https://visor.example/" });
 
-        await send(events);
+        await send({ events, errors: [] });
 
         expect(calls[0]?.url).toBe("https://visor.example/api/ingest");
     });
@@ -85,7 +85,7 @@ describe("createTransport", () => {
     it("aborts a request that hangs", async () => {
         const { send, calls } = setUp([response(202)], { timeoutMs: 50 });
 
-        await send(events);
+        await send({ events, errors: [] });
 
         expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
     });
@@ -93,7 +93,7 @@ describe("createTransport", () => {
     it("retries a 500 and resolves when it works", async () => {
         const { send, calls } = setUp([response(500), response(202)]);
 
-        await send(events);
+        await send({ events, errors: [] });
 
         expect(calls).toHaveLength(2);
     });
@@ -101,7 +101,7 @@ describe("createTransport", () => {
     it("retries a network error", async () => {
         const { send, calls } = setUp([new Error("ECONNREFUSED"), response(202)]);
 
-        await send(events);
+        await send({ events, errors: [] });
 
         expect(calls).toHaveLength(2);
     });
@@ -109,28 +109,28 @@ describe("createTransport", () => {
     it("does not retry a bad key", async () => {
         const { send, calls } = setUp([response(401)]);
 
-        await expect(send(events)).rejects.toThrow("ingest failed: 401");
+        await expect(send({ events, errors: [] })).rejects.toThrow("ingest failed: 401");
         expect(calls).toHaveLength(1);
     });
 
     it("does not retry a rejected payload", async () => {
         const { send, calls } = setUp([response(400)]);
 
-        await expect(send(events)).rejects.toThrow("ingest failed: 400");
+        await expect(send({ events, errors: [] })).rejects.toThrow("ingest failed: 400");
         expect(calls).toHaveLength(1);
     });
 
     it("gives up after the retry budget", async () => {
         const { send, calls } = setUp([response(503)], { maxRetries: 2 });
 
-        await expect(send(events)).rejects.toThrow("ingest failed: 503");
+        await expect(send({ events, errors: [] })).rejects.toThrow("ingest failed: 503");
         expect(calls).toHaveLength(3);
     });
 
     it("retries a 429", async () => {
         const { send, calls } = setUp([response(429), response(202)]);
 
-        await send(events);
+        await send({ events, errors: [] });
 
         expect(calls).toHaveLength(2);
     });
@@ -139,7 +139,7 @@ describe("createTransport", () => {
         vi.useFakeTimers({ toFake: ["setTimeout"] });
         const { send, calls } = setUp([response(429, { "retry-after": "2" }), response(202)]);
 
-        const sending = send(events);
+        const sending = send({ events, errors: [] });
         await vi.advanceTimersByTimeAsync(1900);
         expect(calls).toHaveLength(1);
         await vi.advanceTimersByTimeAsync(200);
@@ -157,9 +157,11 @@ describe("createTransport", () => {
         });
         const { send, calls } = setUp([quota], { onError });
 
-        await expect(send(events)).rejects.toThrow("ingest failed: 429 Daily event quota reached");
-        await expect(send(events)).rejects.toThrow("paused");
-        await expect(send(events)).rejects.toThrow("paused");
+        await expect(send({ events, errors: [] })).rejects.toThrow(
+            "ingest failed: 429 Daily event quota reached",
+        );
+        await expect(send({ events, errors: [] })).rejects.toThrow("paused");
+        await expect(send({ events, errors: [] })).rejects.toThrow("paused");
 
         expect(calls).toHaveLength(1);
         expect(onError).toHaveBeenCalledTimes(1);
@@ -169,9 +171,9 @@ describe("createTransport", () => {
         const now = vi.spyOn(Date, "now").mockReturnValue(0);
         const { send, calls } = setUp([response(429, { "retry-after": "3600" }), response(202)]);
 
-        await expect(send(events)).rejects.toThrow();
+        await expect(send({ events, errors: [] })).rejects.toThrow();
         now.mockReturnValue(3_600_001);
-        await send(events);
+        await send({ events, errors: [] });
         vi.restoreAllMocks();
 
         expect(calls).toHaveLength(2);
@@ -181,9 +183,9 @@ describe("createTransport", () => {
         const onError = vi.fn();
         const { send } = setUp([response(500)], { maxRetries: 0, onError });
 
-        await expect(send(events)).rejects.toThrow();
-        await expect(send(events)).rejects.toThrow();
-        await expect(send(events)).rejects.toThrow();
+        await expect(send({ events, errors: [] })).rejects.toThrow();
+        await expect(send({ events, errors: [] })).rejects.toThrow();
+        await expect(send({ events, errors: [] })).rejects.toThrow();
 
         expect(onError).toHaveBeenCalledTimes(1);
     });
@@ -195,10 +197,42 @@ describe("createTransport", () => {
             onError,
         });
 
-        await expect(send(events)).rejects.toThrow();
-        await send(events);
-        await expect(send(events)).rejects.toThrow();
+        await expect(send({ events, errors: [] })).rejects.toThrow();
+        await send({ events, errors: [] });
+        await expect(send({ events, errors: [] })).rejects.toThrow();
 
         expect(onError).toHaveBeenCalledTimes(2);
+    });
+
+    it("sends errors when the list has items", async () => {
+        const errorEvents: ErrorEvent[] = [
+            {
+                id: "err-1",
+                route: "/checkout",
+                method: "POST",
+                type: "TypeError",
+                message: "nope",
+                stack: "TypeError: nope\n    at src/a.ts:1:1",
+                startedAt: 2,
+            },
+        ];
+        const { send, calls } = setUp([response(202)]);
+
+        await send({ events: [], errors: errorEvents });
+
+        expect(JSON.parse((calls[0]?.init.body as string) ?? "")).toEqual({
+            version: EVENT_CONTRACT_VERSION,
+            sentAt: expect.any(Number) as number,
+            events: [],
+            errors: errorEvents,
+        });
+    });
+
+    it("omits the errors key when the list is empty", async () => {
+        const { send, calls } = setUp([response(202)]);
+
+        await send({ events, errors: [] });
+
+        expect(JSON.parse((calls[0]?.init.body as string) ?? "")).not.toHaveProperty("errors");
     });
 });

@@ -1,9 +1,13 @@
-import type { RequestHandler } from "express";
+import type { ErrorRequestHandler, RequestHandler } from "express";
 
+import type { ErrorEvent, RequestEvent } from "@visorhq/contract";
+
+import { createErrorHandler } from "./error-handler.ts";
 import { createRequestMiddleware } from "./middleware.ts";
 import { createEventQueue } from "./queue.ts";
 import { createTransport } from "./transport.ts";
 
+// configuration of visor for host
 export type VisorOptions = {
     url: string; // base url of the visor server
     key: string; // ingest key for one project
@@ -17,25 +21,42 @@ export type VisorOptions = {
 
 const SHUTDOWN_SIGNALS = ["SIGTERM", "SIGINT"] as const;
 const SHUTDOWN_TIMEOUT_MS = 2000;
-const MAX_BATCH_SIZE = 500; // the server rejects bigger batches
+const MAX_BATCH_SIZE = 500; // the visor server rejects bigger batches
+const ERROR_CAPACITY = 100;
+const ERROR_BATCH_SIZE = 10;
+const ERROR_MAX_BATCH_SIZE = 100;
 
 export type Visor = RequestHandler & {
     close: () => Promise<void>;
+    errorHandler: () => ErrorRequestHandler;
 };
 
 export function visor(options: VisorOptions): Visor {
-    const queue = createEventQueue({
+    const flushIntervalMs = options.flushIntervalMs ?? 5000;
+    const transport = createTransport({
+        url: options.url,
+        key: options.key,
+        maxRetries: options.maxRetries,
+        onError: options.onError,
+    });
+    const queue = createEventQueue<RequestEvent>({
         capacity: options.capacity ?? 1000,
         batchSize: options.batchSize ?? 50,
         maxBatchSize: MAX_BATCH_SIZE,
-        flushIntervalMs: options.flushIntervalMs ?? 5000,
-        send: createTransport({
-            url: options.url,
-            key: options.key,
-            maxRetries: options.maxRetries,
-            onError: options.onError,
-        }),
+        flushIntervalMs,
+        send: (items) => transport({ events: items, errors: [] }),
     });
+    const errorQueue = createEventQueue<ErrorEvent>({
+        capacity: ERROR_CAPACITY,
+        batchSize: ERROR_BATCH_SIZE,
+        maxBatchSize: ERROR_MAX_BATCH_SIZE,
+        flushIntervalMs,
+        send: (items) => transport({ events: [], errors: items }),
+    });
+
+    async function closeQueues(): Promise<void> {
+        await Promise.all([queue.close(), errorQueue.close()]);
+    }
 
     const middleware = createRequestMiddleware({
         record: (event) => {
@@ -49,7 +70,7 @@ export function visor(options: VisorOptions): Visor {
         const hostHandles = process.listenerCount(signal) > 0;
 
         void Promise.race([
-            queue.close(),
+            closeQueues(),
             new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS).unref()),
         ]).finally(() => {
             if (!hostHandles) process.kill(process.pid, signal);
@@ -67,7 +88,8 @@ export function visor(options: VisorOptions): Visor {
     return Object.assign(middleware, {
         close: () => {
             stopListening();
-            return queue.close();
+            return closeQueues();
         },
+        errorHandler: () => createErrorHandler({ record: (event) => errorQueue.add(event) }),
     });
 }

@@ -3,7 +3,7 @@ import type { Server } from "node:http";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { RequestEvent } from "@visorhq/contract";
+import type { ErrorEvent, RequestEvent } from "@visorhq/contract";
 
 import { visor } from "./visor.ts";
 
@@ -20,19 +20,29 @@ async function listen(app: Express): Promise<string> {
 }
 
 // stands in for the visor server, so the whole chain runs for real
-async function receiver(): Promise<{ url: string; batches: RequestEvent[][]; keys: string[] }> {
+type IngestBody = { events?: RequestEvent[]; errors?: ErrorEvent[] };
+
+async function receiver(): Promise<{
+    url: string;
+    batches: RequestEvent[][];
+    payloads: IngestBody[];
+    keys: string[];
+}> {
     const batches: RequestEvent[][] = [];
+    const payloads: IngestBody[] = [];
     const keys: string[] = [];
     const app = express();
 
     app.use(express.json());
     app.post("/api/ingest", (req, res) => {
-        batches.push((req.body as { events: RequestEvent[] }).events);
+        const body = req.body as IngestBody;
+        payloads.push(body);
+        batches.push(body.events ?? []);
         keys.push(req.headers.authorization ?? "");
         res.sendStatus(202);
     });
 
-    return { url: await listen(app), batches, keys };
+    return { url: await listen(app), batches, payloads, keys };
 }
 
 afterEach(() => {
@@ -125,6 +135,51 @@ describe("visor", () => {
         await middleware.close();
 
         expect(target.batches.flat()).toHaveLength(2);
+    });
+
+    it("sends a thrown error on its own and omits errors from request batches", async () => {
+        const target = await receiver();
+        const app = express();
+        const middleware = visor({
+            url: target.url,
+            key: "visor_ingest_abc",
+            batchSize: 50,
+            flushIntervalMs: 60_000,
+        });
+
+        app.use(middleware);
+        app.get("/health", (_req, res) => {
+            res.sendStatus(200);
+        });
+        app.get("/users/:id", () => {
+            throw new Error("nope");
+        });
+        app.use(middleware.errorHandler());
+
+        await request(app).get("/health");
+        await request(app).get("/users/42");
+        expect(target.payloads).toHaveLength(0);
+
+        await middleware.close();
+
+        const requests = target.payloads.filter((payload) => (payload.events?.length ?? 0) > 0);
+        const errors = target.payloads.filter((payload) => (payload.errors?.length ?? 0) > 0);
+
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).not.toHaveProperty("errors");
+        expect(errors).toEqual([
+            expect.objectContaining({
+                events: [],
+                errors: [
+                    expect.objectContaining({
+                        route: "/users/:id",
+                        method: "GET",
+                        type: "Error",
+                        message: "nope",
+                    }),
+                ],
+            }),
+        ]);
     });
 
     it("leaves the host app alone when visor is unreachable", async () => {

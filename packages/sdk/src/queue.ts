@@ -1,13 +1,13 @@
 import type { RequestEvent } from "@visorhq/contract";
 
-export type SendBatch = (events: RequestEvent[]) => Promise<void>;
+export type SendBatch<T> = (items: T[]) => Promise<void>;
 
-export type QueueOptions = {
+export type QueueOptions<T = RequestEvent> = {
     capacity: number; // hard ceiling on events held in memory
     batchSize: number; // flush as soon as this many are waiting
     maxBatchSize?: number; // most events one send carries when a backlog builds, default batchSize
     flushIntervalMs: number; // flush this often even when half empty
-    send: SendBatch;
+    send: SendBatch<T>;
 };
 
 type QueueStats = {
@@ -16,17 +16,17 @@ type QueueStats = {
     failed: number; // events lost because a send rejected
 };
 
-type EventQueue = {
-    add: (event: RequestEvent) => void;
+type EventQueue<T> = {
+    add: (item: T) => void;
     flush: () => Promise<void>;
     close: () => Promise<void>;
     stats: () => QueueStats;
 };
 
-export function createEventQueue(options: QueueOptions): EventQueue {
+export function createEventQueue<T = RequestEvent>(options: QueueOptions<T>): EventQueue<T> {
     const batchSize = Math.max(1, options.batchSize);
     const maxBatchSize = Math.max(1, options.maxBatchSize ?? batchSize);
-    const buffer: RequestEvent[] = [];
+    const buffer: T[] = [];
     let dropped = 0;
     let failed = 0;
     // held while a drain is running, so a second flush joins it instead of overlapping
@@ -64,10 +64,10 @@ export function createEventQueue(options: QueueOptions): EventQueue {
     timer.unref?.();
 
     return {
-        add(event) {
+        add(item) {
             if (closed) return;
 
-            buffer.push(event);
+            buffer.push(item);
             if (buffer.length >= batchSize) void flush();
 
             if (buffer.length > options.capacity) {
