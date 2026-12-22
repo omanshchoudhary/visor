@@ -6,6 +6,20 @@ function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const LIVE_VALUES = [
+    /^\d+$/,
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i,
+    /@|%40/,
+    /^(?=.*\d)[A-Za-z0-9_-]{16,}$/,
+];
+
+function maskLiveSegments(base: string): string {
+    return base
+        .split("/")
+        .map((segment) => (LIVE_VALUES.some((live) => live.test(segment)) ? ":param" : segment))
+        .join("/");
+}
+
 function replaceParamSegment(base: string, raw: string, name: string): string {
     if (!raw) return base;
 
@@ -41,6 +55,8 @@ export function routeTemplate(req: Request): string {
             }
         }
     }
+
+    base = maskLiveSegments(base);
 
     const routePath =
         typeof route.path === "string"

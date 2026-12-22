@@ -64,6 +64,35 @@ describe.each(EXPRESS_VERSIONS)("routeTemplate on %s", (_name, express: ExpressL
         expect(template).toBe("/orgs/:orgId/projects/:projectId");
     });
 
+    it.each([
+        ["/users/bob@example.test/orders", "/users/:param/orders"],
+        ["/users/42/orders", "/users/:param/orders"],
+        ["/users/550e8400-e29b-41d4-a716-446655440000/orders", "/users/:param/orders"],
+        ["/users/cm4x8k2p90001abcdxyz/orders", "/users/:param/orders"],
+    ])("hides the live value when a router hides its params: %s", async (path, expected) => {
+        const template = await templateFor((app) => {
+            const orders = express.Router();
+            orders.get("/orders", (_req, res) => {
+                res.sendStatus(200);
+            });
+            app.use("/users/:id", orders);
+        }, path);
+
+        expect(template).toBe(expected);
+    });
+
+    it("keeps ordinary mount paths as they are", async () => {
+        const template = await templateFor((app) => {
+            const router = express.Router();
+            router.get("/callback", (_req, res) => {
+                res.sendStatus(200);
+            });
+            app.use("/api/v1/oauth2/organization-settings", router);
+        }, "/api/v1/oauth2/organization-settings/callback");
+
+        expect(template).toBe("/api/v1/oauth2/organization-settings/callback");
+    });
+
     it("includes the mount path of a router", async () => {
         const template = await templateFor((app) => {
             const users = express.Router();

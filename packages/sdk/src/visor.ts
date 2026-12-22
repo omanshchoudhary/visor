@@ -9,8 +9,8 @@ import { createTransport } from "./transport.ts";
 
 // configuration of visor for host
 export type VisorOptions = {
-    url: string; // base url of the visor server
-    key: string; // ingest key for one project
+    url: string | undefined; // base url of the visor server
+    key: string | undefined; // ingest key for one project
     batchSize?: number; // default 50
     capacity?: number; // default 1000 events held in memory
     flushIntervalMs?: number; // default 5000
@@ -31,7 +31,20 @@ export type Visor = RequestHandler & {
     errorHandler: () => ErrorRequestHandler;
 };
 
+function disabledVisor(): Visor {
+    process.emitWarning("Visor is off because its url or key is missing. Nothing is recorded.");
+    const middleware: RequestHandler = (_req, _res, next) => next();
+    const errorHandler: ErrorRequestHandler = (err, _req, _res, next) => next(err);
+
+    return Object.assign(middleware, {
+        close: () => Promise.resolve(),
+        errorHandler: () => errorHandler,
+    });
+}
+
 export function visor(options: VisorOptions): Visor {
+    if (!options.url || !options.key) return disabledVisor();
+
     const flushIntervalMs = options.flushIntervalMs ?? 5000;
     const transport = createTransport({
         url: options.url,

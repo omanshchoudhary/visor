@@ -214,6 +214,38 @@ describe("visor", () => {
         expect(sent).toContain("password=[redacted]");
     });
 
+    it.each([
+        { url: undefined, key: "visor_ingest_abc" },
+        { url: "https://visor.example", key: undefined },
+        { url: "", key: "" },
+    ])("turns itself off with a warning when url or key is missing", async (options) => {
+        const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+        const signals = process.listenerCount("SIGTERM");
+        const app = express();
+        const v = visor(options);
+
+        app.use(v);
+        app.get("/ok", (_req, res) => {
+            res.send("ok");
+        });
+        app.get("/boom", () => {
+            throw new Error("boom");
+        });
+        app.use(v.errorHandler());
+        const hostHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+            res.status(500).send((err as Error).message);
+        };
+        app.use(hostHandler);
+
+        expect((await request(app).get("/ok")).text).toBe("ok");
+        expect((await request(app).get("/boom")).text).toBe("boom");
+        await v.close();
+
+        expect(warn).toHaveBeenCalledOnce();
+        expect(process.listenerCount("SIGTERM")).toBe(signals);
+        warn.mockRestore();
+    });
+
     it("leaves the host app alone when visor is unreachable", async () => {
         const app = express();
         const middleware = visor({

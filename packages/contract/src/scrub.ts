@@ -1,14 +1,31 @@
 const PRIVATE_KEY =
     /-----BEGIN [^\r\n]{0,200}?PRIVATE KEY-----[\s\S]*?(?:-----END [^\r\n]{0,200}?PRIVATE KEY-----|$)/g;
-const JWT = /\b(eyJ[A-Za-z0-9_-]{0,8192}(?:\.[A-Za-z0-9_-]{0,8192}){0,2})/g;
-const BEARER = /\bBearer[ \t]+[A-Za-z0-9._~+/-]{1,8192}={0,2}/gi;
-const KEY_FORMATS =
-    /\b(?:visor_(?:ingest|read)_[A-Za-z0-9_-]{1,256}|sk_(?:live|test)_[A-Za-z0-9_-]{1,256}|rk_live_[A-Za-z0-9_-]{1,256}|sk-[A-Za-z0-9_-]{1,256}|gh[pousr]_[A-Za-z0-9]{1,128}|github_pat_[A-Za-z0-9_]{1,256}|xox[bp]-[A-Za-z0-9-]{1,256}|AKIA[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{1,128})(?![A-Za-z0-9])/g;
-const HEADER_PREFIX = /\b(authorization|set-cookie|cookie)(\\?["']?)([ \t]*:[ \t]*)/gi;
+const JWT = /\b(eyJ[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]*){0,2})/g;
+const BEARER = /\bBearer[ \t]+[A-Za-z0-9._~+/-]+={0,2}/gi;
+const KEY_FORMATS = new RegExp(
+    `\\b(?:${[
+        "visor_(?:ingest|read)_[A-Za-z0-9_-]+",
+        "[sr]k_(?:live|test|proj)_[A-Za-z0-9_-]+",
+        "sk-[A-Za-z0-9_-]+",
+        "gh[pousr]_[A-Za-z0-9]+",
+        "github_pat_[A-Za-z0-9_]+",
+        "glpat-[A-Za-z0-9_-]+",
+        "npm_[A-Za-z0-9]{20,}",
+        "hf_[A-Za-z0-9]{20,}",
+        "whsec_[A-Za-z0-9+/=_-]+",
+        "xox[bp]-[A-Za-z0-9-]+",
+        "SG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{16,}",
+        "A[KS]IA[A-Z0-9]{16}",
+        "AIza[A-Za-z0-9_-]+",
+    ].join("|")})(?![A-Za-z0-9])`,
+    "g",
+);
+const HEADER_PREFIX = /\b(authorization|set-cookie|cookie)(\\?["'`]?)([ \t]*[=:][ \t]*)/gi;
 const SECRET_PREFIX =
-    /\b([A-Za-z0-9_]*(?:password|passwd|pwd|passphrase|secret|token|api[_-]?key|private[-_ ]?key|credentials?))(?![A-Za-z0-9_])(\\?["']?)([ \t]*[=:][ \t]*)/gi;
+    /\b([A-Za-z0-9_]*(?:password|passwd|pwd|passphrase|secret|token|pass|(?:api|secret|access|signing|encryption)[_-]?key|private[-_ ]?key|credentials?))(?![A-Za-z0-9_])(\\?["'`]?)([ \t]*(?:=>|[=:])[ \t]*)/gi;
 const EMAIL_DOMAIN =
     /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?){0,10}\.(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{0,57}[A-Za-z0-9])$/;
+const TAIL_LIMIT = 512;
 const VERSION_PREFIX = /^\d+\.\d+\.\d+/;
 const CARD = /(?<![A-Za-z0-9.-])([2-6](?:[ -]?\d){13,18})(?![A-Za-z0-9-]|\.\d)/g;
 
@@ -106,7 +123,7 @@ function scanQuotedValue(
     if (first === 92 && start + 1 < lineEnd && text.charCodeAt(start + 1) === 34) {
         openQuote = '\\"';
         escaped = true;
-    } else if (first === 34 || first === 39) {
+    } else if (first === 34 || first === 39 || first === 96) {
         openQuote = text[start] ?? "";
     } else {
         return null;
@@ -328,8 +345,22 @@ function scrubSecretValues(text: string): string {
             continue;
         }
 
+        const startsMasked = text.startsWith("[redacted]", valueStart);
+
+        if (text.charCodeAt(valueStart) === 91 && !startsMasked) {
+            const arrayResult = scanHeaderArray(text, valueStart, lineEnd);
+            result += arrayResult.replacement;
+            pos = arrayResult.nextIndex;
+            continue;
+        }
+
+        if (text.charCodeAt(valueStart) === 123) {
+            pos = valueStart;
+            continue;
+        }
+
         let valueEnd = valueStart;
-        if (text.startsWith("[redacted]", valueStart)) {
+        if (startsMasked) {
             const after = valueStart + 10;
             const afterIsEnd = after === lineEnd || isSecretValueStop(text, after);
             const afterIsTrailingDot =
@@ -346,6 +377,14 @@ function scrubSecretValues(text: string): string {
 
         while (valueEnd < lineEnd && !isSecretValueStop(text, valueEnd)) {
             valueEnd += 1;
+        }
+
+        if (text.charCodeAt(valueEnd - 1) === 40) {
+            const argument = scanQuotedValue(text, valueEnd, lineEnd);
+            if (argument !== null) {
+                valueEnd = argument.nextIndex;
+                if (text.charCodeAt(valueEnd) === 41) valueEnd += 1;
+            }
         }
 
         if (valueEnd === valueStart) {
@@ -462,11 +501,24 @@ export function scrub(text: string): string {
     }
 }
 
+function withoutBrokenTail(scrubbed: string, limit: number): string {
+    if (scrubbed.length - limit >= TAIL_LIMIT) return scrubbed;
+    if (/\[(?:redacted|jwt|email|card)\]$/.test(scrubbed)) return scrubbed;
+
+    const window = scrubbed.slice(-TAIL_LIMIT);
+
+    return scrubbed.slice(0, scrubbed.length - (/\S*$/.exec(window)?.[0].length ?? 0));
+}
+
 export function scrubAndCut(text: string, limit: number): string {
     try {
         const boundedLimit = Math.max(0, Math.floor(limit));
         const bounded = text.length > 4 * boundedLimit ? text.slice(0, 4 * boundedLimit) : text;
-        return scrub(bounded).slice(0, boundedLimit);
+        const scrubbed = scrub(bounded);
+
+        return bounded === text
+            ? scrubbed.slice(0, boundedLimit)
+            : withoutBrokenTail(scrubbed, boundedLimit).slice(0, boundedLimit);
     } catch {
         return "[scrub failed]".slice(0, Math.max(0, Math.floor(limit)));
     }

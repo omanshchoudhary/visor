@@ -113,7 +113,47 @@ const cases: Array<[string, string]> = [
     ["ghp_" + "a".repeat(36) + "-x", "[redacted]-x"],
 ];
 
+const reported: Array<[string, string]> = [
+    [`{ token: ["abc123", "def456"], a: 1 }`, `{ token: ["[redacted]", "[redacted]"], a: 1 }`],
+    [`{"token":["abc123"],"a":1}`, `{"token":["[redacted]"],"a":1}`],
+    [`{ password: String("hunter2") }`, "{ password: [redacted] }"],
+    [
+        "credentials: { user: 'bob', pass: 'hunter2' }",
+        "credentials: { user: 'bob', pass: '[redacted]' }",
+    ],
+    ["cookie=sid=abc123", "cookie=[redacted]"],
+    ["authorization=Basic abc123", "authorization=[redacted]"],
+    ["secretKey: abc123", "secretKey: [redacted]"],
+    ["dbPass: abc123", "dbPass: [redacted]"],
+    ["access_key=abc123&x=1", "access_key=[redacted]&x=1"],
+    ["Map(1) { 'password' => 'hunter2' }", "Map(1) { 'password' => '[redacted]' }"],
+    ["`password`: `hunter2` rejected", "`password`: `[redacted]` rejected"],
+    [`key ${"sk_" + "proj_" + "a".repeat(20)} bad`, "key [redacted] bad"],
+    [`key ${"AS" + "IA" + "A".repeat(16)} bad`, "key [redacted] bad"],
+    [`key ${"npm" + "_" + "a".repeat(36)} bad`, "key [redacted] bad"],
+    [`key ${"glp" + "at-" + "a".repeat(20)} bad`, "key [redacted] bad"],
+    [`key ${"SG" + "." + "a".repeat(22) + "." + "b".repeat(43)} bad`, "key [redacted] bad"],
+    [`x ${"eyJ" + "a".repeat(20_000)}.b.c y`, "x [jwt] y"],
+    [`Bearer ${"b".repeat(20_000)} y`, "Bearer [redacted] y"],
+    ["npm_config_registry is not set", "npm_config_registry is not set"],
+    ["locale sk_SK is unknown", "locale sk_SK is unknown"],
+];
+
 describe("scrub", () => {
+    it.each(reported)("masks what the truth check found", (input, expected) => {
+        const output = scrub(input);
+
+        expect(output).toBe(expected);
+        expect(scrub(output)).toBe(output);
+    });
+
+    it("drops a secret broken by the first cut of a very long text", () => {
+        const long = `${"eyJ" + "a".repeat(7985)} bob@example-company.test and more`;
+
+        expect(scrubAndCut(long, 2000)).toBe("[jwt] ");
+        expect(scrubAndCut("m".repeat(100_000), 2000)).toBe("m".repeat(2000));
+    });
+
     it.each(cases)("masks the expected text", (input, expected) => {
         const output = scrub(input);
 
@@ -158,6 +198,11 @@ describe("scrub", () => {
             "a.".repeat(200_000),
             "a@a.".repeat(200_000),
             "4 ".repeat(200_000),
+            "token:[".repeat(200_000),
+            "token:{".repeat(200_000),
+            'token:a("'.repeat(200_000),
+            "Bearer a ".repeat(200_000),
+            "sk-".repeat(200_000),
         ];
 
         for (const input of inputs) {
