@@ -246,6 +246,36 @@ describe("visor", () => {
         warn.mockRestore();
     });
 
+    it("keeps the host app alive when a route param holds half an emoji", async () => {
+        const crashes: unknown[] = [];
+        const onCrash = (error: unknown) => crashes.push(error);
+        const others = process.listeners("uncaughtException");
+        process.removeAllListeners("uncaughtException");
+        process.on("uncaughtException", onCrash);
+
+        try {
+            const app = express();
+            const v = visor({ url: "http://127.0.0.1:9", key: "k", maxRetries: 0 });
+            const router = express.Router({ mergeParams: true });
+            router.get("/card", (req, res) => {
+                const params = req.params as Record<string, string>;
+                params["name"] = (params["name"] ?? "").slice(0, 1);
+                res.send("ok");
+            });
+            app.use(v);
+            app.use("/users/:name", router);
+
+            expect((await request(app).get("/users/%F0%9F%98%80/card")).text).toBe("ok");
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            await v.close();
+        } finally {
+            process.off("uncaughtException", onCrash);
+            for (const other of others) process.on("uncaughtException", other);
+        }
+
+        expect(crashes).toEqual([]);
+    });
+
     it("leaves the host app alone when visor is unreachable", async () => {
         const app = express();
         const middleware = visor({

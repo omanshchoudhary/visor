@@ -38,16 +38,20 @@ export function createRequestMiddleware(options: RequestMiddlewareOptions): Requ
             res.off("finish", emitTelemetry);
             res.off("close", emitTelemetry);
 
-            const endMonotonic = clock.monotonic();
+            try {
+                const endMonotonic = clock.monotonic();
 
-            options.record({
-                id: randomUUID(),
-                startedAt,
-                route: routeTemplate(req),
-                method: req.method,
-                statusCode: res.statusCode,
-                durationUs: Math.round(Number(endMonotonic - startMonotonic) / 1000),
-            });
+                options.record({
+                    id: randomUUID(),
+                    startedAt,
+                    route: routeTemplate(req),
+                    method: req.method,
+                    statusCode: res.statusCode,
+                    durationUs: Math.round(Number(endMonotonic - startMonotonic) / 1000),
+                });
+            } catch (cause) {
+                void cause;
+            }
         };
 
         res.once("finish", emitTelemetry);
