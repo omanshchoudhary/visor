@@ -1,7 +1,22 @@
 {
   "name": "@visorhq/node",
-  "version": "0.0.0",
-  "description": "Visor SDK for Node.js and Express",
+  "version": "0.1.0",
+  "description": "Request and error monitoring for Node.js and Express. The SDK for Visor, open-source API monitoring.",
+  "keywords": [
+    "express",
+    "monitoring",
+    "api-monitoring",
+    "error-tracking",
+    "observability",
+    "middleware",
+    "latency",
+    "nodejs"
+  ],
+  "homepage": "https://visorhq.vercel.app",
+  "bugs": {
+    "url": "https://github.com/omanshchoudhary/visor/issues"
+  },
+  "author": "Omansh Choudhary",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -23,9 +38,13 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsdown",
-    "bench": "tsdown && node bench/kill.ts"
+    "bench": "tsdown && node bench/kill.ts",
+    "prepack": "tsc -b --force ../contract && tsdown"
   },
   "engines": {
     "node": ">=22"
