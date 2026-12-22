@@ -9,6 +9,7 @@ import {
     updateProject,
 } from "../controllers/projects.ts";
 import { apiKeysRouter } from "./api-keys.ts";
+import { issuesRouter } from "./issues.ts";
 import { metricsRouter } from "./metrics.ts";
 
 export const projectsRouter: Router = Router({ mergeParams: true });
@@ -22,3 +23,4 @@ projectsRouter.delete("/:projectId", deleteProject);
 
 projectsRouter.use("/:projectId/keys", apiKeysRouter);
 projectsRouter.use("/:projectId/metrics", metricsRouter);
+projectsRouter.use("/:projectId/issues", issuesRouter);

@@ -18,7 +18,7 @@ type Plan = {
     source: Source;
 };
 
-const PLANS: Record<Range, Plan> = {
+export const PLANS: Record<Range, Plan> = {
     "1h": { lengthMs: HOUR_MS, bucketMs: MINUTE_MS, source: "minute" },
     "24h": { lengthMs: 24 * HOUR_MS, bucketMs: 15 * MINUTE_MS, source: "minute" },
     "7d": { lengthMs: 7 * 24 * HOUR_MS, bucketMs: HOUR_MS, source: "hour" },
@@ -193,7 +193,7 @@ async function collect(
     return merged;
 }
 
-function windowFor(range: Range, now: Date): Window {
+export function windowFor(range: Range, now: Date): Window {
     return { from: new Date(now.getTime() - PLANS[range].lengthMs), to: now };
 }
 
@@ -243,7 +243,7 @@ async function series(
     return points;
 }
 
-async function authorize(actorUserId: string, organizationId: string, projectId: string) {
+export async function authorize(actorUserId: string, organizationId: string, projectId: string) {
     await requireMembership(actorUserId, organizationId, "VIEWER");
     await requireProject(organizationId, projectId);
 }
