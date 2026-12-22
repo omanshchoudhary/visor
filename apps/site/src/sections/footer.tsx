@@ -2,6 +2,7 @@ import { Label, Wordmark } from "@visorhq/ui";
 
 const links = [
     ["GitHub", "https://github.com/omanshchoudhary/visor"],
+    ["npm", "https://www.npmjs.com/package/@visorhq/node"],
     ["Docs", "https://github.com/omanshchoudhary/visor#readme"],
     ["Security", "https://github.com/omanshchoudhary/visor/security/policy"],
     ["Changelog", "https://github.com/omanshchoudhary/visor/releases"],

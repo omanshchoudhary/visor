@@ -179,7 +179,6 @@ function Waiting({ hasIngestKey, revealedKey, failed }: WaitingProps) {
                 </Step>
                 <Step index={2} title="Install the SDK">
                     <Command command="pnpm add @visorhq/node" />
-                    <p className="text-[13px] text-fg-2">The npm package is coming soon.</p>
                 </Step>
                 <Step index={3} title="Add Visor around your routes">
                     <CodeBlock file="src/app.ts" code={middlewareSnippet(url)}>

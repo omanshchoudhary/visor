@@ -20,7 +20,7 @@ export function Cta() {
                 <Button href="https://github.com/omanshchoudhary/visor">Star on GitHub</Button>
             </div>
             <div {...reveal(3)} className="relative">
-                <Label>Open source · Free demo · npm package coming soon</Label>
+                <Label>Open source · Free demo · No card</Label>
             </div>
         </section>
     );

@@ -7,7 +7,7 @@ import { reveal } from "../reveal.ts";
 const hostedSteps = [
     "Create an account and a project. No card needed.",
     "Copy the ingest key from the project page.",
-    "Install the SDK and add two lines around your routes. The npm package is coming soon.",
+    "Run pnpm add @visorhq/node and add two lines around your routes.",
     "The setup screen flips to live when the first batch arrives.",
 ];
 

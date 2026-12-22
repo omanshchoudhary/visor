@@ -2,7 +2,7 @@
 
 Open-source, self-hostable API monitoring for Node and Express. It records every request, shows what is slow, and groups errors by the bug behind them.
 
-> **Early development.** Nothing is published to npm yet. There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, can't send email, and its data may be wiped. Alerts, deploy tracking and the MCP server are planned and not built yet.
+> **Early development.** The SDK is on npm as [`@visorhq/node`](https://www.npmjs.com/package/@visorhq/node). There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, can't send email, and its data may be wiped. Alerts, deploy tracking and the MCP server are planned and not built yet.
 
 ## Architecture
 

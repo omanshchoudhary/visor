@@ -46,7 +46,6 @@ export function Hero() {
                 </p>
                 <div {...reveal(3)} className="flex max-w-[600px] flex-col gap-3.5">
                     <Command command="pnpm add @visorhq/node" />
-                    <p className="text-xs text-muted">The npm package is coming soon.</p>
                     <div className="flex flex-wrap gap-3">
                         <Button
                             href="https://github.com/omanshchoudhary/visor"
