@@ -3,10 +3,12 @@ import type { ReactNode } from "react";
 
 import { Command, Label, cx } from "@visorhq/ui";
 
+import { useNow } from "../metrics/use-now.ts";
 import { getProjectActivity } from "../api/projects.ts";
 import type { ProjectActivity as Activity } from "../api/projects.ts";
 import { KEY_ENV, envLine, middlewareSnippet, statusTone, timeAgo } from "./activity-format.ts";
 import type { StatusTone } from "./activity-format.ts";
+import { CopyButton } from "./copy-button.tsx";
 
 const WAITING_POLL_MS = 3000;
 const LIVE_POLL_MS = 10_000;
@@ -88,18 +90,6 @@ function useActivity(organizationId: string, projectId: string, onArrived?: () =
     return { activity, failed, justArrived };
 }
 
-function useNow(intervalMs: number): number {
-    const [now, setNow] = useState(() => Date.now());
-
-    useEffect(() => {
-        const timer = setInterval(() => setNow(Date.now()), intervalMs);
-
-        return () => clearInterval(timer);
-    }, [intervalMs]);
-
-    return now;
-}
-
 function Beacon({ live }: { live: boolean }) {
     const color = live ? "bg-good" : "bg-accent";
 
@@ -113,34 +103,6 @@ function Beacon({ live }: { live: boolean }) {
             />
             <span className={cx("relative inline-flex size-2.5", color)} />
         </span>
-    );
-}
-
-function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-    const [copied, setCopied] = useState(false);
-    const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-    useEffect(() => () => clearTimeout(timerRef.current), []);
-
-    async function copy() {
-        try {
-            await navigator.clipboard.writeText(text);
-            setCopied(true);
-            clearTimeout(timerRef.current);
-            timerRef.current = setTimeout(() => setCopied(false), 1500);
-        } catch {
-            setCopied(false);
-        }
-    }
-
-    return (
-        <button
-            type="button"
-            onClick={() => void copy()}
-            className="label px-[18px] text-fg-2 hover:text-fg"
-        >
-            {copied ? "Copied" : label}
-        </button>
     );
 }
 

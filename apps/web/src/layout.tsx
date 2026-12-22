@@ -156,6 +156,11 @@ export function AppLayout() {
                       to: `/orgs/${organizationId}/projects/${projectId}/routes${query}`,
                       end: false,
                   },
+                  {
+                      text: "Issues",
+                      to: `/orgs/${organizationId}/projects/${projectId}/issues${query}`,
+                      end: false,
+                  },
               ]
             : globalLinks;
 

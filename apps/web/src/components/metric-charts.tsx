@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import {
     Area,
     AreaChart,
+    Bar,
+    BarChart,
     CartesianGrid,
     Line,
     LineChart,
@@ -14,6 +16,7 @@ import type { TooltipContentProps } from "recharts";
 
 import { Label } from "@visorhq/ui";
 
+import type { IssuePoint } from "../api/issues.ts";
 import type { Range, SeriesPoint } from "../api/metrics.ts";
 import {
     dayTicks,
@@ -22,7 +25,7 @@ import {
     formatTick,
     hasAny,
 } from "../metrics/chart-format.ts";
-import { formatCount, formatMs, formatPercent } from "../metrics/format.ts";
+import { RANGE_NAMES, formatCount, formatMs, formatPercent } from "../metrics/format.ts";
 
 type ChartProps = { points: SeriesPoint[]; range: Range };
 
@@ -44,12 +47,14 @@ function ChartFrame({
     legend,
     empty,
     emptyText,
+    summary,
     children,
 }: {
     title: string;
     legend?: Series[];
     empty: boolean;
     emptyText: string;
+    summary?: string;
     children: ReactNode;
 }) {
     return (
@@ -67,6 +72,7 @@ function ChartFrame({
                     </span>
                 )}
             </figcaption>
+            {summary === undefined ? null : <p className="sr-only">{summary}</p>}
             <div className="relative px-2 pt-4 pb-2">
                 {children}
                 {empty ? (
@@ -99,20 +105,21 @@ function TooltipBox({ time, rows, note }: { time: string; rows: Row[]; note?: st
     );
 }
 
-function tooltip(render: (point: SeriesPoint) => ReactNode) {
+function tooltip<T = SeriesPoint>(render: (point: T) => ReactNode) {
     return ({ active, payload }: TooltipContentProps) => {
-        const point = payload[0]?.payload as SeriesPoint | undefined;
+        const point = payload[0]?.payload as T | undefined;
         if (!active || point === undefined) return null;
         return render(point);
     };
 }
 
 function axes(
-    points: SeriesPoint[],
+    points: { t: string }[],
     range: Range,
     formatY: (value: number) => string,
     maxFloor: number,
     empty: boolean,
+    decimals = true,
 ) {
     return [
         <CartesianGrid key="grid" vertical={false} stroke="var(--color-line)" />,
@@ -133,6 +140,7 @@ function axes(
             tickLine={false}
             axisLine={false}
             tickCount={3}
+            allowDecimals={decimals}
             width={64}
             domain={[0, empty ? maxFloor : "auto"]}
         />,
@@ -297,6 +305,54 @@ export function LatencyChart({ points, range }: ChartProps) {
                         />
                     ))}
                 </LineChart>
+            </ResponsiveContainer>
+        </ChartFrame>
+    );
+}
+
+function busiestText(points: IssuePoint[]): string | undefined {
+    const busiest = points.reduce<IssuePoint | undefined>(
+        (best, point) => (point.count > (best?.count ?? 0) ? point : best),
+        undefined,
+    );
+
+    return busiest === undefined
+        ? undefined
+        : `Busiest point: ${formatCount(busiest.count)} at ${formatPointTime(busiest.t)}.`;
+}
+
+export function OccurrencesChart({ points, range }: { points: IssuePoint[]; range: Range }) {
+    const total = points.reduce((sum, point) => sum + point.count, 0);
+    const content = tooltip<IssuePoint>((point) => (
+        <TooltipBox
+            time={formatPointTime(point.t)}
+            rows={[{ name: "Errors", color: CRITICAL, value: formatCount(point.count) }]}
+        />
+    ));
+
+    return (
+        <ChartFrame
+            title={`Errors over time, ${RANGE_NAMES[range].toLowerCase()}`}
+            empty={total === 0}
+            emptyText="No errors in this range"
+            summary={busiestText(points)}
+        >
+            <ResponsiveContainer width="100%" height={HEIGHT}>
+                <BarChart data={points} margin={MARGIN}>
+                    {axes(points, range, compactCount, 4, total === 0, false)}
+                    <Tooltip
+                        content={content}
+                        cursor={{ fill: "var(--color-surface)" }}
+                        isAnimationActive={false}
+                    />
+                    <Bar
+                        dataKey="count"
+                        name="Errors"
+                        fill={CRITICAL}
+                        minPointSize={(value) => (Number(value) > 0 ? 2 : 0)}
+                        isAnimationActive={false}
+                    />
+                </BarChart>
             </ResponsiveContainer>
         </ChartFrame>
     );

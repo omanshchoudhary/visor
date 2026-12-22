@@ -4,9 +4,11 @@ import { RequireAuth } from "./auth/require-auth.tsx";
 import { AppLayout } from "./layout.tsx";
 import { AcceptInvite } from "./pages/accept-invite.tsx";
 import { ForgotPassword } from "./pages/forgot-password.tsx";
+import { IssueDetailPage } from "./pages/issue-detail.tsx";
 import { Login } from "./pages/login.tsx";
 import { NotFound } from "./pages/not-found.tsx";
 import { OrganizationPage } from "./pages/organization.tsx";
+import { ProjectIssuesPage } from "./pages/project-issues.tsx";
 import { ProjectRoutesPage } from "./pages/project-routes.tsx";
 import { ProjectPage } from "./pages/project.tsx";
 import { Overview } from "./pages/overview.tsx";
@@ -35,6 +37,14 @@ export const router = createBrowserRouter([
                     {
                         path: "/orgs/:organizationId/projects/:projectId/routes/detail",
                         element: <RouteDetailPage />,
+                    },
+                    {
+                        path: "/orgs/:organizationId/projects/:projectId/issues",
+                        element: <ProjectIssuesPage />,
+                    },
+                    {
+                        path: "/orgs/:organizationId/projects/:projectId/issues/:issueId",
+                        element: <IssueDetailPage />,
                     },
                     { path: "/routes", element: <RoutesPage /> },
                 ],

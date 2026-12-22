@@ -62,7 +62,7 @@ export function hasAny(points: SeriesPoint[], keys: (keyof Omit<SeriesPoint, "t"
 }
 
 export function dayTicks(
-    points: SeriesPoint[],
+    points: { t: string }[],
     range: Range,
     timeZone?: string,
 ): string[] | undefined {
