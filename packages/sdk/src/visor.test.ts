@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type ErrorRequestHandler, type Express } from "express";
 import type { Server } from "node:http";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -180,6 +180,38 @@ describe("visor", () => {
                 ],
             }),
         ]);
+    });
+
+    it("scrubs captured errors before sending the ingest JSON", async () => {
+        const target = await receiver();
+        const app = express();
+        const middleware = visor({
+            url: target.url,
+            key: "visor_ingest_abc",
+            flushIntervalMs: 60_000,
+        });
+        let receivedOriginal = "";
+
+        app.use(middleware);
+        app.get("/login", () => {
+            throw new Error("Invalid login for bob@example.test, password=hunter2");
+        });
+        app.use(middleware.errorHandler());
+        const hostHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+            receivedOriginal = (err as Error).message;
+            res.status(500).end();
+        };
+        app.use(hostHandler);
+
+        await request(app).get("/login");
+        await middleware.close();
+
+        const sent = JSON.stringify(target.payloads);
+        expect(receivedOriginal).toBe("Invalid login for bob@example.test, password=hunter2");
+        expect(sent).not.toContain("bob@example.test");
+        expect(sent).not.toContain("hunter2");
+        expect(sent).toContain("[email]");
+        expect(sent).toContain("password=[redacted]");
     });
 
     it("leaves the host app alone when visor is unreachable", async () => {

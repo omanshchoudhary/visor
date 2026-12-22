@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { ErrorEvent, RequestEvent } from "@visorhq/contract";
+import { scrub, type ErrorEvent, type RequestEvent } from "@visorhq/contract";
 
 import { config } from "../config.ts";
 import { prisma } from "../db.ts";
@@ -139,7 +139,7 @@ async function issueIdFor(
             ${first.fingerprint},
             ${first.event.type},
             ${first.event.message},
-            ${culpritOf(first.frames, first.event.method, first.event.route)},
+            ${scrub(culpritOf(first.frames, first.event.method, first.event.route))},
             'OPEN'::"IssueStatus",
             0,
             ${earliest},
@@ -166,12 +166,18 @@ async function storeErrors(
     receivedAt: number,
 ): Promise<number> {
     const prepared = errors.map((event) => {
-        const frames = parseStack(event.stack);
+        const sanitizedEvent: ErrorEvent = {
+            ...event,
+            type: scrub(event.type).slice(0, 200),
+            message: scrub(event.message).slice(0, 2000),
+            stack: scrub(event.stack),
+        };
+        const frames = parseStack(sanitizedEvent.stack);
 
         return {
-            event,
+            event: sanitizedEvent,
             frames,
-            fingerprint: fingerprintOf(event.type, event.message, frames),
+            fingerprint: fingerprintOf(sanitizedEvent.type, sanitizedEvent.message, frames),
             startedAt: trustedStartedAt(event.startedAt + offset, receivedAt),
         };
     });

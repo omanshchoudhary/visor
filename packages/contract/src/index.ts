@@ -1,5 +1,7 @@
 export const EVENT_CONTRACT_VERSION = 1;
 
+export { scrub, scrubAndCut } from "./scrub.ts";
+
 export type RequestEvent = {
     id: string; // generated in the sdk, so a retried batch cannot double count
     route: string; // from routeTemplate

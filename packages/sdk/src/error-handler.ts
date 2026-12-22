@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler } from "express";
 
-import type { ErrorEvent } from "@visorhq/contract";
+import { scrubAndCut, type ErrorEvent } from "@visorhq/contract";
 
 import { randomUUID } from "node:crypto";
 
@@ -31,24 +31,33 @@ function isClientError(err: unknown): boolean {
     return status !== undefined && status >= 400 && status <= 499;
 }
 
+function stringOf(value: unknown): string {
+    try {
+        return String(value);
+    } catch {
+        return "[unprintable]";
+    }
+}
+
 function messageOf(value: unknown): string {
-    if (value instanceof Error) return value.message.slice(0, MESSAGE_LIMIT);
+    if (value instanceof Error) return scrubAndCut(stringOf(value.message), MESSAGE_LIMIT);
 
     if (typeof value === "object" && value !== null) {
         try {
-            return JSON.stringify(value).slice(0, MESSAGE_LIMIT);
+            return scrubAndCut(JSON.stringify(value) ?? "[unprintable]", MESSAGE_LIMIT);
         } catch {
-            return Object.prototype.toString.call(value).slice(0, MESSAGE_LIMIT);
+            return scrubAndCut(Object.prototype.toString.call(value), MESSAGE_LIMIT);
         }
     }
 
-    return String(value).slice(0, MESSAGE_LIMIT);
+    return scrubAndCut(stringOf(value), MESSAGE_LIMIT);
 }
 
 function typeOf(err: unknown): string {
     if (!(err instanceof Error)) return "NonError";
+    if (typeof err.name !== "string") return "Error";
 
-    return err.name === "" ? "Error" : err.name;
+    return scrubAndCut(err.name, 200) || "Error";
 }
 
 export function createErrorHandler(options: ErrorHandlerOptions): ErrorRequestHandler {
@@ -60,11 +69,14 @@ export function createErrorHandler(options: ErrorHandlerOptions): ErrorRequestHa
             if (!isClientError(err)) {
                 options.record({
                     id: randomUUID(),
-                    route: routeTemplate(req),
-                    method: req.method,
+                    route: routeTemplate(req).slice(0, 500),
+                    method: req.method.slice(0, 32),
                     type: typeOf(err),
                     message: messageOf(err),
-                    stack: err instanceof Error ? relativeStack(err.stack ?? "", root) : "",
+                    stack:
+                        err instanceof Error && typeof err.stack === "string"
+                            ? relativeStack(err.stack, root)
+                            : "",
                     startedAt: clock.wallClock(),
                 });
             }

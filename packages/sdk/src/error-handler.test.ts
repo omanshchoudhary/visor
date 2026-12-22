@@ -1,4 +1,4 @@
-import type { Express, NextFunction, Request, Response } from "express";
+import type { ErrorRequestHandler, Express, NextFunction, Request, Response } from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 
@@ -130,6 +130,32 @@ describe.each(EXPRESS_VERSIONS)("createErrorHandler on %s", (name, express: Expr
         expect(events).toHaveLength(1);
     });
 
+    it("scrubs the recorded error without changing what the host receives", async () => {
+        const secret = "Invalid login for bob@example.test, password=hunter2";
+        const events: ErrorEvent[] = [];
+        let original = "";
+        const host: ErrorRequestHandler = (err, _req, res, _next) => {
+            original = (err as Error).message;
+            res.status(500).end();
+        };
+        const result = await run(
+            (app) => {
+                app.get("/login", () => {
+                    throw new Error(secret);
+                });
+            },
+            "/login",
+            { record: (event) => events.push(event), host },
+        );
+        const serialized = JSON.stringify(events);
+
+        expect(result.status).toBe(500);
+        expect(original).toBe(secret);
+        expect(serialized).not.toContain("bob@example.test");
+        expect(serialized).not.toContain("hunter2");
+        expect(serialized).toContain("password=[redacted]");
+    });
+
     it("leaves Express to answer 500 when the host has no handler", async () => {
         const { status, events } = await run((app) => {
             app.get("/checkout", () => {
@@ -191,6 +217,33 @@ describe.each(EXPRESS_VERSIONS)("createErrorHandler on %s", (name, express: Expr
 
         expect(events[0]?.message).toHaveLength(2000);
         expect(events[0]?.message).toBe("m".repeat(2000));
+    });
+
+    it("keeps frames while bounding a huge stack", async () => {
+        const { events } = await run((app) => {
+            app.get("/checkout", () => {
+                throw new Error("m".repeat(100_000));
+            });
+        }, "/checkout");
+
+        expect(events[0]?.stack.length).toBeLessThanOrEqual(32_000);
+        expect(events[0]?.stack).toContain("error-handler.test.ts");
+    });
+
+    it("records non-string error names and messages without throwing", async () => {
+        const { events, status } = await run((app) => {
+            app.get("/checkout", () => {
+                const err = new Error("original");
+                Object.defineProperty(err, "message", {
+                    value: { toString: () => "password=hunter2" },
+                });
+                Object.defineProperty(err, "name", { value: 42 });
+                throw err;
+            });
+        }, "/checkout");
+
+        expect(status).toBe(500);
+        expect(events[0]).toMatchObject({ type: "Error", message: "password=[redacted]" });
     });
 
     it("still responds when recording throws", async () => {

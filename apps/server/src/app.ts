@@ -15,6 +15,7 @@ export const app: Express = express();
 
 app.disable("x-powered-by");
 app.use(httpLogger);
+app.use("/api/ingest", express.json({ limit: "4mb" }));
 app.use(express.json());
 app.use(cookieParser());
 

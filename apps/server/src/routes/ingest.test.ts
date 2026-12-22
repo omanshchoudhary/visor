@@ -413,6 +413,105 @@ describe("POST /api/ingest", () => {
         ]);
     });
 
+    it("scrubs errors before storing issues, events and culprit data", async () => {
+        const { key } = await setUpProject();
+        const secret = "ghp_" + "a".repeat(36);
+        const response = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({
+                type: "AuthError",
+                message: `Login failed for bob@example.test with password=hunter2 and ${secret}`,
+                stack: [
+                    `AuthError: bob@example.test password=hunter2 ${secret}`,
+                    "    at bob@example.test (src/auth.ts:10:2)",
+                ].join("\n"),
+            }),
+        ]);
+        const issue = await prisma.issue.findFirstOrThrow();
+        const stored = await prisma.errorEvent.findFirstOrThrow();
+        const serialized = JSON.stringify({ issue, stored });
+
+        expect(response.status).toBe(202);
+        expect(issue.message).toBe(
+            "Login failed for [email] with password=[redacted] and [redacted]",
+        );
+        expect(issue.culprit).toBe("[email] (src/auth.ts)");
+        expect(stored.message).toBe(issue.message);
+        expect(serialized).not.toContain("bob@example.test");
+        expect(serialized).not.toContain("hunter2");
+        expect(serialized).not.toContain(secret);
+        expect(serialized).not.toContain("password=hunter2");
+    });
+
+    it("keeps a stack unchanged when the message ends in token:", async () => {
+        const { key } = await setUpProject();
+        const stack = [
+            "Error: Missing token:",
+            "    at checkToken (src/auth.ts:10:2)",
+            "    at handleLogin (src/login.ts:20:4)",
+        ].join("\n");
+
+        const response = await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({
+                type: "Error",
+                message: "Missing token:",
+                stack,
+            }),
+        ]);
+        const issue = await prisma.issue.findFirstOrThrow();
+        const stored = await prisma.errorEvent.findFirstOrThrow();
+
+        expect(response.status).toBe(202);
+        expect(issue.message).toBe("Missing token:");
+        expect(issue.culprit).toBe("checkToken (src/auth.ts)");
+        expect(stored.message).toBe("Missing token:");
+        expect(stored.stack).toEqual([
+            { function: "checkToken", file: "src/auth.ts", line: 10, column: 2, app: true },
+            { function: "handleLogin", file: "src/login.ts", line: 20, column: 4, app: true },
+        ]);
+    });
+
+    it("groups errors with different email addresses into one issue", async () => {
+        const { key } = await setUpProject();
+
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({
+                id: randomUUID(),
+                message: "User alice@example.test was not found",
+                stack: "",
+            }),
+            errorEvent({
+                id: randomUUID(),
+                message: "User bob@example.test was not found",
+                stack: "",
+            }),
+        ]);
+
+        expect(await prisma.issue.count()).toBe(1);
+        expect((await prisma.issue.findFirstOrThrow()).count).toBe(2);
+    });
+
+    it("accepts ingest payloads larger than the default JSON limit", async () => {
+        const { key } = await setUpProject();
+        const response = await request(app)
+            .post("/api/ingest")
+            .set("Authorization", `Bearer ${key}`)
+            .send({
+                version: EVENT_CONTRACT_VERSION,
+                events: [event()],
+                padding: "x".repeat(110_000),
+            });
+
+        expect(response.status).toBe(202);
+    });
+
+    it("keeps the default JSON limit on authentication routes", async () => {
+        const response = await request(app)
+            .post("/api/auth/login")
+            .send({ padding: "x".repeat(110_000) });
+
+        expect(response.status).toBe(413);
+    });
+
     it("stores request events and errors from the same batch", async () => {
         const { key } = await setUpProject();
 
