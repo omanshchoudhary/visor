@@ -66,7 +66,7 @@ const transcript: Array<Array<[Tone, string]>> = [
 
 const points = [
     "Read-only. A key scopes what it can see.",
-    "Works with any MCP client, hosted or self-hosted.",
+    "Made for any MCP client, hosted or self-hosted.",
     "No model inside Visor. Your agent does the thinking.",
 ];
 
@@ -76,7 +76,7 @@ export function Agents() {
             <SectionHeader
                 index="04"
                 title="Agents"
-                note="Visor finds the problem. Your agent fixes it."
+                note="Coming soon. Visor finds the problem, your agent fixes it."
             />
             <div className="grid grid-cols-1 border-b border-line lg:grid-cols-12">
                 <div
@@ -87,9 +87,9 @@ export function Agents() {
                         Ask what is broken. Get the fix, and the proof.
                     </h2>
                     <p className="text-sm leading-[1.75] text-fg-2">
-                        Point any coding agent at Visor's MCP server with a read key. It gets the
-                        failing route and stack, and after the deploy, the numbers that show the fix
-                        held.
+                        The MCP server is still being built. You will point any coding agent at it
+                        with a read key. It will get the failing route and stack, and after the
+                        deploy, the numbers that show the fix held.
                     </p>
                     <ul className="flex flex-col gap-2.5 text-[13px] text-fg-2">
                         {points.map((p) => (
@@ -99,21 +99,14 @@ export function Agents() {
                             </li>
                         ))}
                     </ul>
-                    <div className="flex gap-2.5 border border-line-strong bg-panel px-[18px] py-3.5 text-[13px] text-fg">
-                        <span className="text-muted">$</span>
-                        <span>
-                            npx @visorhq/mcp --key{" "}
-                            <span className="text-muted">$VISOR_READ_KEY</span>
-                        </span>
-                    </div>
                 </div>
                 <div className="bg-panel px-6 py-10 lg:col-span-7 lg:px-10">
                     <div className="flex items-center justify-between border-b border-line pb-3.5">
                         <div className="flex items-center gap-2.5">
-                            <Label>Agent session</Label>
+                            <Label>Example session</Label>
                             <span className="text-xs text-muted">shop-api</span>
                         </div>
-                        <Label className="text-accent">Via Visor MCP</Label>
+                        <Label className="text-accent">Coming soon</Label>
                     </div>
                     <div className="overflow-x-auto pt-5 text-[12.5px] leading-[1.85] whitespace-pre">
                         {transcript.map((line, i) => (

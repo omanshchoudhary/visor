@@ -38,6 +38,17 @@ describe("middlewareSnippet", () => {
         expect(snippet).toContain(`url: "https://visor.example.com"`);
         expect(snippet).toContain("key: process.env.VISOR_INGEST_KEY");
     });
+
+    it("mounts the middleware before the routes and the error handler after them", () => {
+        const lines = middlewareSnippet("https://visor.example.com").split("\n");
+        const middleware = lines.indexOf("app.use(v);");
+        const routes = lines.indexOf("// your routes");
+        const errors = lines.indexOf("app.use(v.errorHandler());");
+
+        expect(middleware).toBeGreaterThan(-1);
+        expect(routes).toBeGreaterThan(middleware);
+        expect(errors).toBeGreaterThan(routes);
+    });
 });
 
 describe("envLine", () => {

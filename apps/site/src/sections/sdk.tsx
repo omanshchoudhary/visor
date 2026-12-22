@@ -35,6 +35,7 @@ const records = [
         The route template: <span className="text-fg">/users/:id</span>, never /users/42.
     </>,
     "Method, status code, duration and timestamp for every request.",
+    "Errors your routes throw: type, message and stack, with emails and common secret formats masked before they leave your app.",
 ];
 
 const never = [
@@ -54,7 +55,7 @@ export function Sdk() {
             <SectionHeader
                 index="03"
                 title="The SDK"
-                note="One middleware. It can never hurt the app it runs in."
+                note="Two lines around your routes. It can never hurt the app it runs in."
             />
             <div className="grid grid-cols-1 border-b border-line lg:grid-cols-2">
                 <div
@@ -65,9 +66,10 @@ export function Sdk() {
                         Mount it. Forget it.
                     </h2>
                     <p className="text-sm leading-[1.75] text-fg-2">
-                        Mount it before your routes. It never blocks, never throws into your app,
-                        and holds a bounded queue in memory. Set the server URL and key; everything
-                        else is a default you can change.
+                        One line before your routes records requests, one line after them records
+                        errors. It never blocks, never throws into your app, and holds a bounded
+                        queue in memory. Set the server URL and key; everything else is a default
+                        you can change.
                     </p>
                     <div className="border border-line-strong bg-panel">
                         <div className="flex items-center justify-between border-b border-line px-[18px] py-2.5">
@@ -82,12 +84,14 @@ export function Sdk() {
                             <span className={kw}>from</span>{" "}
                             <span className={str}>"@visorhq/node"</span>;{"\n\n"}
                             <span className={kw}>const</span> app = express();{"\n\n"}
-                            app.use(visor({"{"}
+                            <span className={kw}>const</span> v = visor({"{"}
                             {"\n"}
                             {"    "}url: process.env.VISOR_URL,{"\n"}
                             {"    "}key: process.env.VISOR_KEY,{"\n"}
-                            {"}"}));{"\n\n"}
-                            app.get(<span className={str}>"/orders/:id"</span>, getOrder);{"\n\n"}
+                            {"}"});{"\n\n"}
+                            app.use(v);{"\n"}
+                            app.get(<span className={str}>"/orders/:id"</span>, getOrder);{"\n"}
+                            app.use(v.errorHandler());{"\n\n"}
                             app.listen(3000);
                         </pre>
                     </div>

@@ -5,18 +5,18 @@ import { reveal } from "../reveal.ts";
 const steps = [
     {
         tag: "01 / Install",
-        title: "Add one line.",
-        body: "Mount the middleware with your ingest key. Requests are batched and sent in the background, so your app never waits on Visor.",
+        title: "Add two lines.",
+        body: "One before your routes records requests, one after them records errors. Both are batched and sent in the background, so your app never waits on Visor.",
     },
     {
         tag: "02 / Watch",
         title: "See what is slow and what is breaking.",
-        body: "Latency, error rate and traffic for every route. Errors grouped with their stack traces, and alerts when something breaks.",
+        body: "Latency, error rate and traffic for every route. Errors are grouped by bug with their stack traces, and a fixed bug that returns reopens by itself.",
     },
     {
-        tag: "03 / Fix",
+        tag: "03 / Fix (coming soon)",
         title: "Hand the evidence to your agent.",
-        body: "Your coding agent reads the failing route and stack over MCP, fixes the code, then checks Visor to confirm the fix held.",
+        body: "Your coding agent will read the failing route and stack over MCP, fix the code, then check Visor to confirm the fix held.",
     },
 ];
 

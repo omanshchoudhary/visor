@@ -2,16 +2,18 @@ import { Label, SectionHeader } from "@visorhq/ui";
 
 import { reveal } from "../reveal.ts";
 
+const SOON = ["Deploys", "Alerts", "MCP"];
+
 const rows = [
     [
         "Routes",
         "Every endpoint, ranked.",
-        "Volume, error rate and p50 / p95 / p99 for every route.",
+        "Volume, 5xx error rate and p50 / p95 / p99 for every route.",
     ],
     [
         "Errors",
         "Stack traces, grouped.",
-        "The same bug folds into one issue, with secrets scrubbed in your process.",
+        "The same bug folds into one issue, with emails and common secret formats masked in your process.",
     ],
     [
         "Deploys",
@@ -31,7 +33,7 @@ const rows = [
     [
         "Self-host",
         "Postgres, server, web. Nothing else.",
-        "One compose file. No Redis, no queue, no vendor.",
+        "One compose file to try it on your machine. No Redis, no queue, no vendor.",
     ],
 ];
 
@@ -50,7 +52,12 @@ export function WhatYouGet() {
                         {...reveal(i)}
                         className={`grid grid-cols-1 gap-2 px-6 py-6 md:grid-cols-[120px_minmax(0,1fr)] md:items-baseline md:gap-x-6 lg:grid-cols-[160px_minmax(0,320px)_minmax(0,1fr)] lg:px-8 ${i < rows.length - 1 ? "border-b border-line" : ""}`}
                     >
-                        <Label>{label}</Label>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:flex-col md:items-start">
+                            <Label>{label}</Label>
+                            {label !== undefined && SOON.includes(label) ? (
+                                <span className="text-xs text-accent">Coming soon</span>
+                            ) : null}
+                        </div>
                         <h3 className="font-display text-xl font-bold tracking-[-0.01em] text-fg">
                             {title}
                         </h3>

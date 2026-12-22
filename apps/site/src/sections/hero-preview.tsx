@@ -53,7 +53,7 @@ export function HeroPreview() {
                 <Label className="border border-accent px-2 py-1 text-accent">Last 1h</Label>
             </div>
             <div className="grid grid-cols-3 gap-px border-b border-line bg-line">
-                <Stat label="Error rate" value="0.42" unit="%" delta="0.18 pts" bad />
+                <Stat label="5xx rate" value="0.42" unit="%" delta="0.18 pts" bad />
                 <Stat label="p95" value="212" unit="ms" delta="19 ms" bad />
                 <Stat label="Requests" value="3.1k" unit="/min" delta="4.2%" />
             </div>
@@ -95,24 +95,24 @@ export function HeroPreview() {
             <div className="flex flex-col gap-2 border-b border-line px-5 py-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                     <AlertCircle className="text-critical" />
-                    <Label className="text-critical">Regression</Label>
+                    <Label className="text-critical">Came back</Label>
                     <span className="text-[11px] text-muted">
-                        First seen 09:12 · release a1f9c2e
+                        Marked as fixed, then seen again at 09:12
                     </span>
                 </div>
                 <div className="truncate text-[13px] text-fg">
                     TypeError: Cannot read properties of undefined (reading 'total')
                 </div>
-                <div className="text-xs text-fg-2">POST /checkout · 1,284 events · p95 380 ms</div>
+                <div className="text-xs text-fg-2">POST /checkout · 1,284 errors</div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs text-fg-2">
                 <div className="flex items-center gap-2">
                     <span className="text-accent">→</span>
-                    <span>Alert sent to #ops · 09:14</span>
+                    <span>src/checkout/total.ts:42</span>
                 </div>
                 <div className="flex items-center gap-2">
-                    <span className="size-2 bg-good" />
-                    <span>Resolved 10:26 · deploy 7c3d0e1</span>
+                    <span className="size-2 bg-critical" />
+                    <span>Last seen 09:14</span>
                 </div>
             </div>
         </div>

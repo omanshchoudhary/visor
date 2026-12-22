@@ -165,7 +165,7 @@ function Body({ data, range, paths }: { data: Data; range: Range; paths: Paths }
                     {range === "30d"
                         ? "Nothing was recorded in the last 30 days."
                         : "Try a longer range."}{" "}
-                    New events show up here about a minute after they arrive.
+                    New events show up here within a couple of minutes.
                 </p>
             </div>
         );

@@ -179,20 +179,29 @@ function Waiting({ hasIngestKey, revealedKey, failed }: WaitingProps) {
                 </Step>
                 <Step index={2} title="Install the SDK">
                     <Command command="pnpm add @visorhq/node" />
+                    <p className="text-[13px] text-fg-2">The npm package is coming soon.</p>
                 </Step>
-                <Step index={3} title="Add the middleware before your routes">
+                <Step index={3} title="Add Visor around your routes">
                     <CodeBlock file="src/app.ts" code={middlewareSnippet(url)}>
                         <span className={kw}>import</span> {"{ visor }"}{" "}
                         <span className={kw}>from</span>{" "}
                         <span className={str}>"@visorhq/node"</span>;{"\n\n"}
-                        app.use({"\n"}
-                        {"    "}visor({"{"}
+                        <span className={kw}>const</span> v = visor({"{"}
                         {"\n"}
-                        {"        "}url: <span className={str}>"{url}"</span>,{"\n"}
-                        {"        "}key: process.env.{KEY_ENV},{"\n"}
-                        {"    "}
-                        {"}"}),{"\n"});
+                        {"    "}url: <span className={str}>"{url}"</span>,{"\n"}
+                        {"    "}key: process.env.{KEY_ENV},{"\n"}
+                        {"}"});{"\n\n"}
+                        app.use(v);{"\n\n"}
+                        <span className={kw}>{"// your routes"}</span>
+                        {"\n\n"}
+                        app.use(v.errorHandler());
                     </CodeBlock>
+                    <p className="text-[13px] leading-[1.7] text-fg-2">
+                        <span className="text-fg">app.use(v)</span> records requests, so it goes
+                        before your routes. <span className="text-fg">v.errorHandler()</span>{" "}
+                        records errors, so it goes after them. If you have your own error handler,
+                        put Visor's just before it.
+                    </p>
                     <CodeBlock file=".env" code={envLine(revealedKey)}>
                         {KEY_ENV}=
                         {revealedKey === undefined ? (
@@ -254,8 +263,8 @@ function Live({ lastEvent, justArrived, failed }: LiveProps) {
                 </p>
                 {justArrived ? (
                     <p className="text-[13px] leading-[1.7] text-fg-2">
-                        Your app, the SDK and Visor are connected. Every request from here on is
-                        recorded.
+                        Your app, the SDK and Visor are connected. New requests show up in the
+                        charts within a couple of minutes.
                     </p>
                 ) : null}
             </div>

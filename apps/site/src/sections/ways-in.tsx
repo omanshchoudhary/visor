@@ -7,13 +7,13 @@ import { reveal } from "../reveal.ts";
 const hostedSteps = [
     "Create an account and a project. No card needed.",
     "Copy the ingest key from the project page.",
-    "Run pnpm add @visorhq/node and mount the middleware.",
+    "Install the SDK and add two lines around your routes. The npm package is coming soon.",
     "The setup screen flips to live when the first batch arrives.",
 ];
 
 const compose = [
     ["$", "git clone https://github.com/omanshchoudhary/visor"],
-    ["$", "cd visor && cp .env.example .env"],
+    ["$", "cd visor"],
     ["$", "docker compose up"],
     ["#", "Dashboard on localhost:8080 · migrations run on start"],
 ];
@@ -24,7 +24,7 @@ export function WaysIn() {
             <SectionHeader
                 index="05"
                 title="Pick a way in"
-                note="Hosted in a minute, or your own server in one command."
+                note="Try the hosted demo, or run it yourself in one command."
             />
             <div className="grid grid-cols-1 border-b border-line lg:grid-cols-2">
                 <div
@@ -50,7 +50,7 @@ export function WaysIn() {
                     )}
                     <p className="text-xs leading-[1.6] text-muted">
                         Hosted runs on a free demo server: slow, no email, and data may be wiped.
-                        For anything you rely on, self-host. If it helps you,{" "}
+                        Use it to try Visor, not for production. If it helps you,{" "}
                         <a
                             href="https://buymeacoffee.com/omanshchoudhary"
                             className="text-fg-2 underline decoration-line-strong underline-offset-[3px] hover:decoration-accent"
@@ -77,8 +77,8 @@ export function WaysIn() {
                         ))}
                     </div>
                     <p className="text-[13px] leading-[1.7] text-fg-2">
-                        Postgres, the server and the dashboard. The first account becomes the owner,
-                        and public sign-up can be switched off. Upgrade by pulling the next tag.
+                        Postgres, the server and the dashboard, all on your machine. This compose
+                        file is for trying Visor out. A production version is coming soon.
                     </p>
                 </div>
             </div>

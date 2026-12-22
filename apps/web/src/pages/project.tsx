@@ -118,7 +118,7 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
                     className={FIELD_CLASS}
                 >
                     <option value="INGEST">Ingest: write only, for the SDK</option>
-                    <option value="READ">Read: read only, for MCP</option>
+                    <option value="READ">Read: read only, for MCP (coming soon)</option>
                 </select>
             </div>
             {error === undefined ? null : (
@@ -328,8 +328,8 @@ function ProjectPageContent({
             </ProjectActivity>
             {keys.length === 0 ? (
                 <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
-                    No keys yet. An ingest key lets the SDK send events. A read key lets MCP read
-                    them back.
+                    No keys yet. An ingest key lets the SDK send events. A read key is for the MCP
+                    server, which is coming soon.
                 </p>
             ) : (
                 <div className="flex flex-col gap-4">

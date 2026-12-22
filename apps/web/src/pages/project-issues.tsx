@@ -24,7 +24,9 @@ const STATES: { state: IssueState; text: string }[] = [
 const HANDLER_SNIPPET = `const v = visor({ url, key });
 
 app.use(v);
+
 // your routes
+
 app.use(v.errorHandler());`;
 
 export function ProjectIssuesPage() {
@@ -154,8 +156,8 @@ function Empty({ data, state }: { data: IssueList; state: IssueState }) {
     return (
         <div className="flex max-w-[720px] flex-col gap-4">
             <Notice title="No errors recorded yet">
-                Either nothing has failed, or the error handler isn't installed. It has to come
-                after your routes:
+                Either nothing has failed, or Visor's error handler isn't installed. It goes after
+                your routes and before your own error handler, if you have one:
             </Notice>
             <pre
                 tabIndex={0}

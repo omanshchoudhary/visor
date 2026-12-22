@@ -1,8 +1,8 @@
 # Visor
 
-Open-source, self-hostable API monitoring for Node and Express, with an MCP server so your coding agent can find, fix and verify production errors.
+Open-source, self-hostable API monitoring for Node and Express. It records every request, shows what is slow, and groups errors by the bug behind them.
 
-> **Early development.** Nothing is published to npm yet and there is no hosted instance.
+> **Early development.** Nothing is published to npm yet. There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, can't send email, and its data may be wiped. Alerts, deploy tracking and the MCP server are planned and not built yet.
 
 ## Architecture
 
@@ -15,10 +15,10 @@ your express app ──▶ visor sdk ──▶ batch ──▶ ingest api ──
                               dashboard ◀── query api ──────────┤
                               (session)           ▲             │
                                                   └── mcp ──────┘
-                                                   (read key)
+                                              (planned, read key)
 ```
 
-The SDK runs inside your app and records how each request finished. Batches reach the ingest API with a write-only key. Postgres is the whole storage layer. The same data is read back by a dashboard over a login session, and by an MCP server over a read-only key.
+The SDK runs inside your app and records how each request finished. Batches reach the ingest API with a write-only key. Postgres is the whole storage layer. The same data is read back by a dashboard over a login session, and will be read by the planned MCP server over a read-only key.
 
 ## Using the SDK
 
@@ -28,15 +28,25 @@ import { visor } from "@visorhq/node";
 
 const app = express();
 
-app.use(
-    visor({
-        url: process.env.VISOR_URL,
-        key: process.env.VISOR_KEY,
-    }),
-);
+const v = visor({
+    url: process.env.VISOR_URL,
+    key: process.env.VISOR_KEY,
+});
+
+app.use(v);
+
+// your routes
+
+app.use(v.errorHandler());
 ```
 
-Mount it before your routes. It records the route template (`/users/:id`, never `/users/42`), method, status, duration and timestamp of every request. It never reads headers, bodies, cookies or query values, never blocks a request, and never throws into your app.
+`app.use(v)` goes before your routes. It records the route template (`/users/:id`, never `/users/42`), method, status, duration and timestamp of every request. It never reads headers, bodies, cookies or query values, never blocks a request, and never throws into your app. If the URL or key is missing, Visor turns itself off with a warning.
+
+A router mounted on a path with a parameter (`app.use("/users/:id", router)`) hides that parameter's name from Visor, which then shows numbers, UUIDs, emails and long IDs as `:param`. Create the router with `express.Router({ mergeParams: true })` to keep the name and to cover short text values such as usernames.
+
+`app.use(v.errorHandler())` goes after your routes, and before your own error handler if you have one. It records the type, message and stack of errors your routes throw or pass to `next(err)`, then hands the same error on, so your responses don't change. Errors with a 4xx status are skipped. On Express 4, an error in an async route only reaches it if you pass it to `next(err)`.
+
+Emails, tokens, passwords, API keys and card numbers are masked in your app before an error is sent, and again on the server before it is stored. Masking is best effort: it covers common formats and names, so an unusual secret can still get through. Keep secrets out of error messages.
 
 | Option            | Default  | Does                                       |
 | ----------------- | -------- | ------------------------------------------ |
@@ -53,10 +63,10 @@ Mount it before your routes. It records the route template (`/users/:id`, never 
 
 |                       | Logs and grep             | Hosted APM suite               | Visor                          |
 | --------------------- | ------------------------- | ------------------------------ | ------------------------------ |
-| Setup                 | Already there             | Agent, config, onboarding call | One middleware line            |
-| When something breaks | A line, if you logged it  | Traces and dashboards          | The route, the stack, the alert |
+| Setup                 | Already there             | Agent, config, onboarding call | Two lines around your routes   |
+| When something breaks | A line, if you logged it  | Traces and dashboards          | The route and the stack        |
 | Who owns the data     | You                       | The vendor                     | You                            |
-| Your coding agent     | Pastes from your terminal | Sometimes, through a plugin    | Read-only MCP, scoped to a key |
+| Your coding agent     | Pastes from your terminal | Sometimes, through a plugin    | Read-only MCP (planned)        |
 | Cost                  | Your time                 | Per host or per seat           | Free, open source              |
 
 ## Running it locally
@@ -100,7 +110,7 @@ Ingest is rate limited per key, 500 events/s by default, so raise `INGEST_EVENTS
 
 There is no daily event limit unless you set one. `INGEST_DAILY_EVENT_LIMIT` caps how many events each organization can send per UTC day; once it's reached, ingest answers 429 with `Retry-After` until midnight and the SDK pauses until then.
 
-Old data is deleted every hour in small batches: raw events and minute rollups after 7 days, hour rollups after 90 days and day rollups after 365 days. Change them with `RETENTION_EVENTS_DAYS`, `RETENTION_MINUTES_DAYS`, `RETENTION_HOURS_DAYS` and `RETENTION_DAYS_DAYS`.
+Old data is deleted every hour in small batches: raw events, errors and minute rollups after 7 days, hour rollups after 90 days and day rollups after 365 days. Change them with `RETENTION_EVENTS_DAYS`, `RETENTION_MINUTES_DAYS`, `RETENTION_HOURS_DAYS` and `RETENTION_DAYS_DAYS`.
 
 Latency is stored as a histogram of 17 bands that double in width, so p50, p95 and p99 stay correct over any range: merging minutes into hours and days is exact, never an average of percentiles. A reported percentile is the upper edge of its band, so it is never below the true value and always less than twice it (anything under 1 ms reports 1 ms, and anything over 32.8 s reports 32.8 s while the max keeps the real value). Tests check this against percentiles computed from raw events.
 
@@ -113,7 +123,7 @@ Latency is stored as a histogram of 17 bands that double in width, so p50, p95 a
 | `apps/site` | The landing page |
 | `packages/sdk` | `@visorhq/node`, the SDK that runs inside your app |
 | `packages/contract` | The versioned event shape shared by SDK and server |
-| `packages/mcp` | The MCP server |
+| `packages/mcp` | The MCP server (planned) |
 | `packages/ui` | Shared design system |
 
 ## Contributing

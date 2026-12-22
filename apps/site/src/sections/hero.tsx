@@ -5,7 +5,7 @@ import { reveal } from "../reveal.ts";
 import { HeroPreview } from "./hero-preview.tsx";
 
 const commitments = [
-    ["1", "line to install"],
+    ["2", "lines of setup"],
     ["0", "runtime dependencies"],
     ["1", "command to self-host"],
 ];
@@ -21,7 +21,7 @@ export function Hero() {
             <div className="relative flex flex-col gap-6 px-6 pt-14 pb-14 lg:col-span-7 lg:pt-14 lg:pr-10 lg:pl-14 lg:pb-16">
                 <div {...reveal(0)} className="flex items-center gap-2.5 text-[13px] text-fg-2">
                     <span className="size-2 bg-accent" />
-                    <span>Every request recorded. Nothing in your hot path.</span>
+                    <span>Every request timed. No waiting on the network.</span>
                 </div>
                 <h1
                     {...reveal(1)}
@@ -37,7 +37,8 @@ export function Hero() {
                 </h1>
                 <p {...reveal(2)} className="max-w-[600px] text-[15px] leading-[1.75] text-fg-2">
                     Visor is open-source API monitoring for Node and Express. It records every
-                    request, shows what is slow and what is breaking, and lets your coding agent{" "}
+                    request, shows what is slow, and groups errors by the bug behind them. Coming
+                    soon: an MCP server that lets your coding agent{" "}
                     <strong className="font-semibold text-fg">
                         prove its fix worked in production
                     </strong>
@@ -45,6 +46,7 @@ export function Hero() {
                 </p>
                 <div {...reveal(3)} className="flex max-w-[600px] flex-col gap-3.5">
                     <Command command="pnpm add @visorhq/node" />
+                    <p className="text-xs text-muted">The npm package is coming soon.</p>
                     <div className="flex flex-wrap gap-3">
                         <Button
                             href="https://github.com/omanshchoudhary/visor"

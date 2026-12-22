@@ -24,12 +24,16 @@ export function middlewareSnippet(url: string): string {
     return [
         `import { visor } from "@visorhq/node";`,
         ``,
-        `app.use(`,
-        `    visor({`,
-        `        url: "${url}",`,
-        `        key: process.env.${KEY_ENV},`,
-        `    }),`,
-        `);`,
+        `const v = visor({`,
+        `    url: "${url}",`,
+        `    key: process.env.${KEY_ENV},`,
+        `});`,
+        ``,
+        `app.use(v);`,
+        ``,
+        `// your routes`,
+        ``,
+        `app.use(v.errorHandler());`,
     ].join("\n");
 }
 
