@@ -6,7 +6,8 @@ const links = [
     ["Docs", "https://github.com/omanshchoudhary/visor#readme"],
     ["Security", "https://github.com/omanshchoudhary/visor/security/policy"],
     ["Changelog", "https://github.com/omanshchoudhary/visor/releases"],
-    ["Support", "https://buymeacoffee.com/omanshchoudhary"],
+    ["Help", "https://github.com/omanshchoudhary/visor/discussions"],
+    ["Sponsor", "https://buymeacoffee.com/omanshchoudhary"],
 ];
 
 export function Footer() {

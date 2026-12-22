@@ -8,4 +8,4 @@ Report it privately instead: open the **Security** tab of this repository and cl
 
 ## Supported versions
 
-Visor hasn't reached v1.0.0 yet, so fixes land on `main`. After v1.0.0, security fixes go to the latest minor release.
+Visor hasn't reached v1.0.0 yet. Fixes to the SDK, `@visorhq/node`, go out in the latest npm version, so keep it up to date. Fixes to the server and dashboard land on `main`. After v1.0.0, security fixes go to the latest minor release.

@@ -130,7 +130,13 @@ Latency is stored as a histogram of 17 bands that double in width, so p50, p95 a
 
 Visor is open source but doesn't accept pull requests. Bug reports and ideas are welcome as issues. Security issues go through [SECURITY.md](SECURITY.md), not public issues.
 
-## Support
+## Getting help
+
+- **Questions and ideas:** ask in [Discussions](https://github.com/omanshchoudhary/visor/discussions).
+- **Bugs:** open an [issue](https://github.com/omanshchoudhary/visor/issues/new/choose).
+- **Security problems:** report them privately, as described in [SECURITY.md](SECURITY.md).
+
+## Sponsor
 
 The hosted demo runs on free plans. If Visor saves you time, you can [buy me a coffee](https://buymeacoffee.com/omanshchoudhary) to help keep it running.
 
