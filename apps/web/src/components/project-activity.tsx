@@ -124,18 +124,24 @@ type StepProps = {
     index: number;
     title: string;
     done?: boolean;
-    children: ReactNode;
+    code?: ReactNode;
+    children?: ReactNode;
 };
 
-function Step({ index, title, done = false, children }: StepProps) {
+function Step({ index, title, done = false, code, children }: StepProps) {
     return (
         <li className="grid grid-cols-[44px_minmax(0,1fr)] gap-y-3 border-b border-line px-6 py-5 last:border-b-0">
             <span className={cx("label pt-0.5", done ? "text-good" : "text-muted")}>
                 {done ? "✓" : String(index).padStart(2, "0")}
             </span>
-            <div className="flex min-w-0 flex-col gap-3">
-                <span className={cx("text-sm", done ? "text-fg-2" : "text-fg")}>{title}</span>
-                {children}
+            <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-x-12">
+                <div className="flex min-w-0 flex-col gap-3">
+                    <span className={cx("text-sm", done ? "text-fg-2" : "text-fg")}>{title}</span>
+                    {children}
+                </div>
+                {code === undefined ? null : (
+                    <div className="flex min-w-0 flex-col gap-3">{code}</div>
+                )}
             </div>
         </li>
     );
@@ -155,7 +161,7 @@ function Waiting({ hasIngestKey, revealedKey, failed }: WaitingProps) {
     return (
         <section
             aria-labelledby="setup-title"
-            className="flex max-w-[720px] flex-col border border-line-strong bg-panel"
+            className="flex flex-col border border-line-strong bg-panel"
         >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-strong px-6 py-4">
                 <div className="flex items-center gap-3" role="status" aria-live="polite">
@@ -177,38 +183,47 @@ function Waiting({ hasIngestKey, revealedKey, failed }: WaitingProps) {
                         </p>
                     )}
                 </Step>
-                <Step index={2} title="Install the SDK">
-                    <Command command="pnpm add @visorhq/node" />
-                </Step>
-                <Step index={3} title="Add Visor around your routes">
-                    <CodeBlock file="src/app.ts" code={middlewareSnippet(url)}>
-                        <span className={kw}>import</span> {"{ visor }"}{" "}
-                        <span className={kw}>from</span>{" "}
-                        <span className={str}>"@visorhq/node"</span>;{"\n\n"}
-                        <span className={kw}>const</span> v = visor({"{"}
-                        {"\n"}
-                        {"    "}url: <span className={str}>"{url}"</span>,{"\n"}
-                        {"    "}key: process.env.{KEY_ENV},{"\n"}
-                        {"}"});{"\n\n"}
-                        app.use(v);{"\n\n"}
-                        <span className={kw}>{"// your routes"}</span>
-                        {"\n\n"}
-                        app.use(v.errorHandler());
-                    </CodeBlock>
+                <Step
+                    index={2}
+                    title="Install the SDK"
+                    code={<Command command="pnpm add @visorhq/node" />}
+                />
+                <Step
+                    index={3}
+                    title="Add Visor around your routes"
+                    code={
+                        <>
+                            <CodeBlock file="src/app.ts" code={middlewareSnippet(url)}>
+                                <span className={kw}>import</span> {"{ visor }"}{" "}
+                                <span className={kw}>from</span>{" "}
+                                <span className={str}>"@visorhq/node"</span>;{"\n\n"}
+                                <span className={kw}>const</span> v = visor({"{"}
+                                {"\n"}
+                                {"    "}url: <span className={str}>"{url}"</span>,{"\n"}
+                                {"    "}key: process.env.{KEY_ENV},{"\n"}
+                                {"}"});{"\n\n"}
+                                app.use(v);{"\n\n"}
+                                <span className={kw}>{"// your routes"}</span>
+                                {"\n\n"}
+                                app.use(v.errorHandler());
+                            </CodeBlock>
+                            <CodeBlock file=".env" code={envLine(revealedKey)}>
+                                {KEY_ENV}=
+                                {revealedKey === undefined ? (
+                                    <span className="text-muted">{"<your ingest key>"}</span>
+                                ) : (
+                                    <span className={str}>{revealedKey}</span>
+                                )}
+                            </CodeBlock>
+                        </>
+                    }
+                >
                     <p className="text-[13px] leading-[1.7] text-fg-2">
                         <span className="text-fg">app.use(v)</span> records requests, so it goes
                         before your routes. <span className="text-fg">v.errorHandler()</span>{" "}
                         records errors, so it goes after them. If you have your own error handler,
                         put Visor's just before it.
                     </p>
-                    <CodeBlock file=".env" code={envLine(revealedKey)}>
-                        {KEY_ENV}=
-                        {revealedKey === undefined ? (
-                            <span className="text-muted">{"<your ingest key>"}</span>
-                        ) : (
-                            <span className={str}>{revealedKey}</span>
-                        )}
-                    </CodeBlock>
                 </Step>
                 <Step index={4} title="Send a request to your app">
                     <p className="text-[13px] leading-[1.7] text-fg-2">
@@ -234,25 +249,18 @@ function Live({ lastEvent, justArrived, failed }: LiveProps) {
         <section
             aria-labelledby="live-title"
             className={cx(
-                "flex max-w-[720px] flex-col border bg-panel",
+                "flex flex-col border bg-panel",
                 justArrived ? "border-good" : "border-line-strong",
             )}
         >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-6 py-4">
                 <div className="flex items-center gap-3" role="status" aria-live="polite">
                     <Beacon live />
                     <h2 id="live-title" className="text-sm text-fg">
                         {justArrived ? "First event received" : "Live"}
                     </h2>
                 </div>
-                <Label className={failed ? "text-critical" : undefined}>
-                    {failed
-                        ? "Can't reach Visor, retrying"
-                        : `Last event ${timeAgo(lastEvent.startedAt, now)}`}
-                </Label>
-            </div>
-            <div className="flex flex-col gap-3 px-6 py-5">
-                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
                     <span className="text-fg-2">{lastEvent.method}</span>
                     <span className="min-w-0 break-all text-fg">{lastEvent.route}</span>
                     <span className="text-muted">→</span>
@@ -260,13 +268,18 @@ function Live({ lastEvent, justArrived, failed }: LiveProps) {
                         {lastEvent.statusCode}
                     </span>
                 </p>
-                {justArrived ? (
-                    <p className="text-[13px] leading-[1.7] text-fg-2">
-                        Your app, the SDK and Visor are connected. New requests show up in the
-                        charts within a couple of minutes.
-                    </p>
-                ) : null}
+                <Label className={failed ? "text-critical" : undefined}>
+                    {failed
+                        ? "Can't reach Visor, retrying"
+                        : `Last event ${timeAgo(lastEvent.startedAt, now)}`}
+                </Label>
             </div>
+            {justArrived ? (
+                <p className="border-t border-line px-6 py-4 text-[13px] leading-[1.7] text-fg-2">
+                    Your app, the SDK and Visor are connected. New requests show up in the charts
+                    within a couple of minutes.
+                </p>
+            ) : null}
         </section>
     );
 }

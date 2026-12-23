@@ -117,7 +117,7 @@ function DetailBody({ organizationId, projectId, method, route, range }: BodyPro
 
 function NoTraffic() {
     return (
-        <div className="flex max-w-[720px] flex-col gap-2 border border-line bg-panel px-6 py-5">
+        <div className="flex flex-col gap-2 border border-line bg-panel px-6 py-5">
             <span className="text-sm text-fg">No traffic in this range</span>
             <p className="text-[13px] leading-[1.7] text-fg-2">
                 This route had no requests in the selected window. Try a longer range.

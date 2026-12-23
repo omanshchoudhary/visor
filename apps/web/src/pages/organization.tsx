@@ -15,6 +15,7 @@ import type { Invite, Member, Organization, Role } from "../api/organizations.ts
 import { createProject, listProjects } from "../api/projects.ts";
 import type { Project } from "../api/projects.ts";
 import { Spinner } from "../components/spinner.tsx";
+import { Split } from "../components/split.tsx";
 import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 type CreateProjectProps = {
@@ -56,6 +57,7 @@ function CreateProject({ organizationId, onCreated, hideLabel = false }: CreateP
                     id="project-name"
                     type="text"
                     required
+                    maxLength={100}
                     placeholder="shop-api"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
@@ -307,10 +309,22 @@ export function OrganizationPage() {
                     />
                 </div>
             ) : (
-                <>
+                <Split
+                    aside={
+                        <div className="flex flex-col gap-4">
+                            <Label>New project</Label>
+                            <CreateProject
+                                key={organizationId}
+                                organizationId={organizationId}
+                                onCreated={onCreated}
+                                hideLabel
+                            />
+                        </div>
+                    }
+                >
                     <div className="flex flex-col gap-4">
                         <Label>Projects</Label>
-                        <ul className="flex max-w-[720px] flex-col border-t border-line">
+                        <ul className="flex flex-col border-t border-line">
                             {projects.map((project) => (
                                 <li
                                     key={project.id}
@@ -329,44 +343,40 @@ export function OrganizationPage() {
                             ))}
                         </ul>
                     </div>
-                    <div className="flex flex-col gap-4">
-                        <Label>New project</Label>
-                        <CreateProject
-                            key={organizationId}
-                            organizationId={organizationId}
-                            onCreated={onCreated}
-                            hideLabel
-                        />
-                    </div>
-                </>
+                </Split>
             )}
-            <div className="flex flex-col gap-4">
-                <Label>Members</Label>
-                <ul className="flex max-w-[720px] flex-col border-t border-line">
-                    {members.map((member) => (
-                        <li
-                            key={member.userId}
-                            className="flex items-center justify-between gap-6 border-b border-line py-3.5"
-                        >
-                            <span className="flex flex-col">
-                                <span className="text-sm text-fg">{member.name}</span>
-                                <span className="text-xs text-muted">{member.email}</span>
-                            </span>
-                            <span className="text-xs text-muted">{member.role}</span>
-                        </li>
-                    ))}
-                </ul>
-            </div>
-            {organization.role === "ADMIN" ? (
-                <>
-                    <div className="flex flex-col gap-4">
-                        <Label>Invite a member</Label>
-                        <InviteMember
-                            key={organizationId}
-                            organizationId={organizationId}
-                            onInvited={onInvited}
-                        />
-                    </div>
+            <Split
+                aside={
+                    organization.role === "ADMIN" ? (
+                        <div className="flex flex-col gap-4">
+                            <Label>Invite a member</Label>
+                            <InviteMember
+                                key={organizationId}
+                                organizationId={organizationId}
+                                onInvited={onInvited}
+                            />
+                        </div>
+                    ) : null
+                }
+            >
+                <div className="flex flex-col gap-4">
+                    <Label>Members</Label>
+                    <ul className="flex flex-col border-t border-line">
+                        {members.map((member) => (
+                            <li
+                                key={member.userId}
+                                className="flex items-center justify-between gap-6 border-b border-line py-3.5"
+                            >
+                                <span className="flex flex-col">
+                                    <span className="text-sm text-fg">{member.name}</span>
+                                    <span className="text-xs text-muted">{member.email}</span>
+                                </span>
+                                <span className="text-xs text-muted">{member.role}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+                {organization.role === "ADMIN" ? (
                     <div className="flex flex-col gap-4">
                         <Label>Pending invites</Label>
                         {inviteError?.organizationId !== organizationId ? null : (
@@ -377,16 +387,18 @@ export function OrganizationPage() {
                         {pendingInvites.length === 0 ? (
                             <p className="text-sm text-muted">No pending invites.</p>
                         ) : (
-                            <ul className="flex max-w-[720px] flex-col border-t border-line">
+                            <ul className="flex flex-col border-t border-line">
                                 {pendingInvites.map((invite) => {
                                     const expired = new Date(invite.expiresAt).getTime() < now;
 
                                     return (
                                         <li
                                             key={invite.id}
-                                            className="flex items-center justify-between gap-6 border-b border-line py-3.5"
+                                            className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-3.5"
                                         >
-                                            <span className="text-sm text-fg">{invite.email}</span>
+                                            <span className="min-w-0 text-sm break-all text-fg">
+                                                {invite.email}
+                                            </span>
                                             <span className="text-xs text-muted">
                                                 {invite.role}
                                             </span>
@@ -409,8 +421,8 @@ export function OrganizationPage() {
                             </ul>
                         )}
                     </div>
-                </>
-            ) : null}
+                ) : null}
+            </Split>
         </section>
     );
 }

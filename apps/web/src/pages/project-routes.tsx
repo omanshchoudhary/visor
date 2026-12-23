@@ -132,7 +132,7 @@ type TableProps = {
 function RoutesTable({ routes, state, range, organizationId, projectId, onChange }: TableProps) {
     if (routes.length === 0) {
         return (
-            <div className="flex max-w-[720px] flex-col gap-2 border border-line bg-panel px-6 py-5">
+            <div className="flex flex-col gap-2 border border-line bg-panel px-6 py-5">
                 <span className="text-sm text-fg">No traffic in this range</span>
                 <p className="text-[13px] leading-[1.7] text-fg-2">
                     Routes show up here once the SDK has sent events for them. Try a longer range.
@@ -145,7 +145,7 @@ function RoutesTable({ routes, state, range, organizationId, projectId, onChange
 
     if (rows.length === 0) {
         return (
-            <div className="flex max-w-[720px] flex-col items-start gap-3 border border-line bg-panel px-6 py-5">
+            <div className="flex flex-col items-start gap-3 border border-line bg-panel px-6 py-5">
                 <span className="text-sm text-fg">No routes match "{state.q.trim()}"</span>
                 <button
                     type="button"

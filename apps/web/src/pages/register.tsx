@@ -74,6 +74,7 @@ export function Register() {
                             type="text"
                             autoComplete="name"
                             required
+                            maxLength={100}
                             value={name}
                             onChange={(event) => setName(event.target.value)}
                             className={FIELD_CLASS}

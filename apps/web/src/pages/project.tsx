@@ -11,6 +11,7 @@ import type { Project } from "../api/projects.ts";
 import { OverviewDashboard } from "../components/overview-dashboard.tsx";
 import { ProjectActivity } from "../components/project-activity.tsx";
 import { Spinner } from "../components/spinner.tsx";
+import { Split } from "../components/split.tsx";
 import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 function formatDate(value: string | null): string {
@@ -30,7 +31,7 @@ function RevealedKey({ created, onDismiss }: { created: CreatedApiKey; onDismiss
     }
 
     return (
-        <div className="flex max-w-[720px] flex-col gap-4 border border-accent-text bg-panel px-6 py-5">
+        <div className="flex flex-col gap-4 border border-accent-text bg-panel px-6 py-5">
             <div className="flex flex-col gap-2">
                 <Label className="text-accent-text">Copy this key now</Label>
                 <p className="text-[13px] leading-[1.7] text-fg-2">
@@ -101,6 +102,7 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
                     id="key-name"
                     type="text"
                     required
+                    maxLength={100}
                     placeholder="production"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
@@ -326,33 +328,38 @@ function ProjectPageContent({
             >
                 <OverviewDashboard organizationId={organizationId} projectId={projectId} />
             </ProjectActivity>
-            {keys.length === 0 ? (
-                <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
-                    No keys yet. An ingest key lets the SDK send events. A read key is for the MCP
-                    server, which is coming soon.
-                </p>
-            ) : (
-                <div className="flex flex-col gap-4">
-                    <Label>API keys</Label>
-                    <ul className="flex max-w-[720px] flex-col border-t border-line">
-                        {keys.map((key) => (
-                            <ApiKeyRow
-                                key={key.id}
-                                apiKey={key}
-                                onRevoke={() => onRevoke(key.id)}
-                            />
-                        ))}
-                    </ul>
-                </div>
-            )}
-            <div className="flex flex-col gap-4">
-                <Label>New key</Label>
-                <CreateApiKey
-                    organizationId={organizationId ?? ""}
-                    projectId={projectId ?? ""}
-                    onCreated={onCreated}
-                />
-            </div>
+            <Split
+                aside={
+                    <div className="flex flex-col gap-4">
+                        <Label>New key</Label>
+                        <CreateApiKey
+                            organizationId={organizationId ?? ""}
+                            projectId={projectId ?? ""}
+                            onCreated={onCreated}
+                        />
+                    </div>
+                }
+            >
+                {keys.length === 0 ? (
+                    <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
+                        No keys yet. An ingest key lets the SDK send events. A read key is for the
+                        MCP server, which is coming soon.
+                    </p>
+                ) : (
+                    <div className="flex flex-col gap-4">
+                        <Label>API keys</Label>
+                        <ul className="flex flex-col border-t border-line">
+                            {keys.map((key) => (
+                                <ApiKeyRow
+                                    key={key.id}
+                                    apiKey={key}
+                                    onRevoke={() => onRevoke(key.id)}
+                                />
+                            ))}
+                        </ul>
+                    </div>
+                )}
+            </Split>
         </section>
     );
 }

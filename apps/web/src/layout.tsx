@@ -13,10 +13,7 @@ import { DEFAULT_RANGE, parseRange } from "./metrics/format.ts";
 
 type NavItem = { text: string; to: string; end: boolean };
 
-const globalLinks: NavItem[] = [
-    { text: "Overview", to: "/", end: true },
-    { text: "Routes", to: "/routes", end: true },
-];
+const globalLinks: NavItem[] = [{ text: "Overview", to: "/", end: true }];
 
 type PickerProps = {
     id: string;

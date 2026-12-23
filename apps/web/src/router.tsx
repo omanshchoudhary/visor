@@ -15,7 +15,6 @@ import { Overview } from "./pages/overview.tsx";
 import { Register } from "./pages/register.tsx";
 import { ResetPassword } from "./pages/reset-password.tsx";
 import { RouteDetailPage } from "./pages/route-detail.tsx";
-import { RoutesPage } from "./pages/routes.tsx";
 
 export const router = createBrowserRouter([
     {
@@ -46,7 +45,6 @@ export const router = createBrowserRouter([
                         path: "/orgs/:organizationId/projects/:projectId/issues/:issueId",
                         element: <IssueDetailPage />,
                     },
-                    { path: "/routes", element: <RoutesPage /> },
                 ],
             },
         ],

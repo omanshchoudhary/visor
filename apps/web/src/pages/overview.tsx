@@ -7,6 +7,7 @@ import { Label } from "@visorhq/ui";
 import { createOrganization, listOrganizations } from "../api/organizations.ts";
 import type { Organization } from "../api/organizations.ts";
 import { Spinner } from "../components/spinner.tsx";
+import { Split } from "../components/split.tsx";
 import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 type CreateOrganizationProps = {
@@ -47,6 +48,7 @@ function CreateOrganization({ onCreated, hideLabel = false }: CreateOrganization
                     id="organization-name"
                     type="text"
                     required
+                    maxLength={100}
                     placeholder="Acme"
                     value={name}
                     onChange={(event) => setName(event.target.value)}
@@ -130,10 +132,17 @@ export function Overview() {
     }
 
     return (
-        <section className="flex flex-col gap-10">
+        <Split
+            aside={
+                <div className="flex flex-col gap-4">
+                    <Label>New organization</Label>
+                    <CreateOrganization onCreated={onCreated} hideLabel />
+                </div>
+            }
+        >
             <div className="flex flex-col gap-4">
                 <Label>Organizations</Label>
-                <ul className="flex max-w-[720px] flex-col border-t border-line">
+                <ul className="flex flex-col border-t border-line">
                     {organizations.map((organization) => (
                         <li
                             key={organization.id}
@@ -153,10 +162,6 @@ export function Overview() {
                     ))}
                 </ul>
             </div>
-            <div className="flex flex-col gap-4">
-                <Label>New organization</Label>
-                <CreateOrganization onCreated={onCreated} hideLabel />
-            </div>
-        </section>
+        </Split>
     );
 }

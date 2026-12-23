@@ -154,7 +154,7 @@ function Empty({ data, state }: { data: IssueList; state: IssueState }) {
     }
 
     return (
-        <div className="flex max-w-[720px] flex-col gap-4">
+        <div className="flex flex-col gap-4">
             <Notice title="No errors recorded yet">
                 Either nothing has failed, or Visor's error handler isn't installed. It goes after
                 your routes and before your own error handler, if you have one:
@@ -172,7 +172,7 @@ function Empty({ data, state }: { data: IssueList; state: IssueState }) {
 
 function Notice({ title, children }: { title: string; children: string }) {
     return (
-        <div className="flex max-w-[720px] flex-col gap-2 border border-line bg-panel px-6 py-5">
+        <div className="flex flex-col gap-2 border border-line bg-panel px-6 py-5">
             <span className="text-sm text-fg">{title}</span>
             <p className="text-[13px] leading-[1.7] text-fg-2">{children}</p>
         </div>
