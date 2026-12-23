@@ -72,29 +72,30 @@ export function mergeLatency(histograms: number[][]): number[] {
     return merged;
 }
 
-const SLOWEST_BAND = LATENCY_BANDS[LATENCY_BANDS.length - 1] ?? 0;
-
-// Walks the bands until the quantile is crossed, so the answer is that band's upper edge.
-export function percentile(latency: number[], quantile: number): number {
+// Spreads a band's requests evenly across it, never past the slowest real request.
+export function percentile(latency: number[], quantile: number, maxUs: number): number {
     const total = latency.reduce((sum, count) => sum + count, 0);
 
     if (total === 0) {
         return 0;
     }
 
-    const target = quantile * total;
+    const rank = Math.max(1, Math.ceil(quantile * total));
     let seen = 0;
 
-    for (let band = 0; band < latency.length; band += 1) {
-        seen += latency[band] ?? 0;
+    for (const [band, count] of latency.entries()) {
+        if (seen + count >= rank) {
+            const lower = LATENCY_BANDS[band - 1] ?? 0;
+            // the overflow band has no edge of its own, so it ends at the slowest request
+            const upper = Math.min(LATENCY_BANDS[band] ?? maxUs, maxUs);
 
-        if (seen >= target) {
-            // the overflow band has no edge of its own, so it reports the slowest one
-            return LATENCY_BANDS[band] ?? SLOWEST_BAND;
+            return Math.round(lower + (upper - lower) * ((rank - seen) / count));
         }
+
+        seen += count;
     }
 
-    return SLOWEST_BAND;
+    return maxUs;
 }
 
 // One row per route, method and minute, so events of the same group fold into each other.

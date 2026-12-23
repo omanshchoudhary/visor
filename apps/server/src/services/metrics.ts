@@ -73,6 +73,7 @@ type Totals = {
     requests: number;
     clientErrors: number;
     serverErrors: number;
+    maxUs: number;
     latency: number[];
 };
 
@@ -89,6 +90,7 @@ function emptyTotals(): Totals {
         requests: 0,
         clientErrors: 0,
         serverErrors: 0,
+        maxUs: 0,
         latency: new Array<number>(BAND_COUNT).fill(0),
     };
 }
@@ -97,22 +99,23 @@ function addRow(totals: Totals, row: Row): void {
     totals.requests += Number(row.requests ?? 0);
     totals.clientErrors += Number(row.clientErrors ?? 0);
     totals.serverErrors += Number(row.serverErrors ?? 0);
+    totals.maxUs = Math.max(totals.maxUs, Number(row.maxUs ?? 0));
     for (let band = 0; band < BAND_COUNT; band += 1) {
         totals.latency[band] = (totals.latency[band] ?? 0) + Number(row[`b${band}`] ?? 0);
     }
 }
 
-function ms(latency: number[], quantile: number): number {
-    return percentile(latency, quantile) / 1000;
+function ms(totals: Totals, quantile: number): number {
+    return percentile(totals.latency, quantile, totals.maxUs) / 1000;
 }
 
 function summarize(totals: Totals): Summary {
     return {
         requests: totals.requests,
         errorRate: totals.requests === 0 ? 0 : totals.serverErrors / totals.requests,
-        p50: ms(totals.latency, 0.5),
-        p95: ms(totals.latency, 0.95),
-        p99: ms(totals.latency, 0.99),
+        p50: ms(totals, 0.5),
+        p95: ms(totals, 0.95),
+        p99: ms(totals, 0.99),
     };
 }
 
@@ -158,6 +161,7 @@ async function aggregate(
             sum("requests")::bigint AS "requests",
             sum("clientErrors")::bigint AS "clientErrors",
             sum("serverErrors")::bigint AS "serverErrors",
+            max("durationMaxUs")::bigint AS "maxUs",
             ${BAND_SUMS}
         FROM ${table}
         WHERE "projectId" = ${projectId}
@@ -235,8 +239,8 @@ async function series(
             t: new Date(at).toISOString(),
             requests: totals.requests,
             errors: totals.serverErrors,
-            p50: ms(totals.latency, 0.5),
-            p95: ms(totals.latency, 0.95),
+            p50: ms(totals, 0.5),
+            p95: ms(totals, 0.95),
         });
     }
 

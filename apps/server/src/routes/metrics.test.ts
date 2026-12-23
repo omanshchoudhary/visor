@@ -87,10 +87,10 @@ describe("metrics routes", () => {
         expect(response.body).toEqual({
             requests: 100,
             errorRate: 0.09,
-            p50: 16,
-            p95: 512,
-            p99: 512,
-            previous: { requests: 40, errorRate: 0, p50: 4, p95: 4, p99: 4 },
+            p50: 12.444,
+            p95: 278,
+            p99: 295.6,
+            previous: { requests: 40, errorRate: 0, p50: 2.5, p95: 2.95, p99: 3 },
         });
     });
 
@@ -104,7 +104,24 @@ describe("metrics routes", () => {
         expect(points.length).toBeGreaterThanOrEqual(60);
         expect(points.length).toBeLessThanOrEqual(61);
         expect(busy).toHaveLength(1);
-        expect(busy[0]).toMatchObject({ requests: 7, errors: 2, p50: 16, p95: 16 });
+        expect(busy[0]).toMatchObject({ requests: 7, errors: 2, p50: 9.143, p95: 10 });
+    });
+
+    it("doesn't round a steady 804 ms route up to a second", async () => {
+        await minuteRow(5, { route: "/reports", requests: 5, durationUs: 804_000 });
+
+        const [reports] = (await get("/routes?range=1h")).body as { p95: number; p99: number }[];
+
+        expect(reports).toMatchObject({ p95: 804, p99: 804 });
+    });
+
+    it("caps a 7 day percentile at the slowest request across hours and minutes", async () => {
+        await hourRow(3, { requests: 10, durationUs: 600_000 });
+        await minuteRow(1, { requests: 10, durationUs: 900_000 });
+
+        const overview = (await get("/overview?range=7d")).body as { p99: number };
+
+        expect(overview.p99).toBe(900);
     });
 
     it("reads closed hours from hour rows and the latest stretch from minutes, never both", async () => {
@@ -137,18 +154,18 @@ describe("metrics routes", () => {
                 route: "/checkout",
                 requests: 100,
                 errorRate: 0.05,
-                p50: 16,
-                p95: 16,
-                p99: 16,
+                p50: 9,
+                p95: 9.9,
+                p99: 9.98,
             },
             {
                 method: "GET",
                 route: "/health",
                 requests: 5,
                 errorRate: 0,
-                p50: 16,
-                p95: 16,
-                p99: 16,
+                p50: 9.2,
+                p95: 10,
+                p99: 10,
             },
         ]);
     });

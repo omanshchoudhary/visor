@@ -87,21 +87,36 @@ describe("mergeLatency", () => {
 });
 
 describe("percentile", () => {
-    it("reports the band the quantile lands in", () => {
-        const latency = histogram({ 0: 90, 7: 10 });
+    it("estimates inside the band the quantile lands in", () => {
+        const latency = histogram({ 1: 90, 7: 10 });
 
-        expect(percentile(latency, 0.5)).toBe(LATENCY_BANDS[0]);
-        expect(percentile(latency, 0.95)).toBe(LATENCY_BANDS[7]);
+        expect(percentile(latency, 0.5, 128_000)).toBe(1_556);
+        expect(percentile(latency, 0.95, 128_000)).toBe(96_000);
+        expect(percentile(latency, 1, 128_000)).toBe(128_000);
     });
 
-    it("reports the slowest edge when the quantile lands in the overflow band", () => {
-        expect(percentile(histogram({ [BAND_COUNT - 1]: 5 }), 0.99)).toBe(
-            LATENCY_BANDS[LATENCY_BANDS.length - 1],
+    it("never reports more than the slowest request", () => {
+        const latency = histogram({ 10: 5 });
+
+        expect(percentile(latency, 0.95, 804_000)).toBe(804_000);
+        expect(percentile(latency, 0.5, 804_000)).toBeLessThan(804_000);
+    });
+
+    it("reaches the slowest request when the quantile lands in the overflow band", () => {
+        expect(percentile(histogram({ [BAND_COUNT - 1]: 5 }), 0.99, 90_000_000)).toBe(90_000_000);
+    });
+
+    it("never goes down as the quantile goes up", () => {
+        const latency = histogram({ 0: 3, 2: 41, 3: 7, 9: 2, 16: 1 });
+        const reported = Array.from({ length: 100 }, (_, index) =>
+            percentile(latency, (index + 1) / 100, 40_000_000),
         );
+
+        expect(reported).toEqual([...reported].sort((a, b) => a - b));
     });
 
     it("answers zero for a histogram with no requests in it", () => {
-        expect(percentile(new Array<number>(BAND_COUNT).fill(0), 0.95)).toBe(0);
+        expect(percentile(new Array<number>(BAND_COUNT).fill(0), 0.95, 0)).toBe(0);
     });
 });
 

@@ -17,7 +17,6 @@ import {
 const HOUR = new Date("2026-11-02T14:00:00.000Z");
 const MINUTE_MS = 60_000;
 const QUANTILES = [0.5, 0.95, 0.99] as const;
-const SLOWEST_EDGE = LATENCY_BANDS[LATENCY_BANDS.length - 1] ?? 0;
 
 type Raw = { durationUs: number; statusCode: number; startedAt: Date };
 
@@ -122,12 +121,14 @@ describe("rollup accuracy against raw events", () => {
 
         for (const quantile of QUANTILES) {
             const exact = exactPercentile(durations, quantile);
-            const reported = percentile(hour.latency, quantile);
+            const reported = percentile(hour.latency, quantile, hour.durationMaxUs);
 
-            // stated tolerance: never below the truth, never 2x above it
-            expect(reported).toBeGreaterThanOrEqual(exact);
+            // stated tolerance: more than half the truth, less than twice it
+            expect(bandFor(reported)).toBe(bandFor(exact));
+            expect(reported).toBeGreaterThan(exact / 2);
             expect(reported).toBeLessThan(Math.max(2 * exact, LATENCY_BANDS[0]));
-            expect(percentile(day.latency, quantile)).toBe(reported);
+            expect(reported).toBeLessThanOrEqual(hour.durationMaxUs);
+            expect(percentile(day.latency, quantile, day.durationMaxUs)).toBe(reported);
         }
     });
 
@@ -160,7 +161,7 @@ describe("rollup accuracy against raw events", () => {
         const hour = await prisma.routeHour.findFirstOrThrow();
 
         for (const quantile of QUANTILES) {
-            expect(percentile(hour.latency, quantile)).toBe(16_000);
+            expect(percentile(hour.latency, quantile, hour.durationMaxUs)).toBe(12_500);
         }
         expect(hour.durationMaxUs).toBe(12_500);
     });
@@ -179,14 +180,14 @@ describe("rollup accuracy against raw events", () => {
         await rollWholeHour();
         const hour = await prisma.routeHour.findFirstOrThrow();
 
-        expect(percentile(hour.latency, 0.5)).toBe(8_000);
-        expect(percentile(hour.latency, 0.99)).toBe(8_000);
+        expect(percentile(hour.latency, 0.5, hour.durationMaxUs)).toBeLessThanOrEqual(8_000);
+        expect(percentile(hour.latency, 0.99, hour.durationMaxUs)).toBeLessThanOrEqual(8_000);
         expect(hour.durationMaxUs).toBe(20_000_000);
         // the mean would say ~105ms and hide that 199 of 200 requests took 5ms
         expect(Number(hour.durationSumUs) / hour.requests).toBeGreaterThan(100_000);
     });
 
-    it("caps percentiles at the slowest band edge, while max keeps the real value", async () => {
+    it("reports a request slower than every band edge as it was", async () => {
         await store([
             {
                 durationUs: 90_000_000,
@@ -198,7 +199,7 @@ describe("rollup accuracy against raw events", () => {
         await rollWholeHour();
         const hour = await prisma.routeHour.findFirstOrThrow();
 
-        expect(percentile(hour.latency, 0.99)).toBe(SLOWEST_EDGE);
+        expect(percentile(hour.latency, 0.99, hour.durationMaxUs)).toBe(90_000_000);
         expect(hour.durationMaxUs).toBe(90_000_000);
     });
 });
