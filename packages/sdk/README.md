@@ -60,7 +60,7 @@ If the URL or key is missing, Visor turns itself off with a warning and your app
 | `onError`         | None     | Called once when sending starts to fail       |
 | `flushOnExit`     | `true`   | Sends what is waiting on `SIGTERM` or `SIGINT` |
 
-Call `await v.close()` to send what is waiting and stop, for example at the end of a test.
+Call `await v.close()` to send what is waiting and stop, for example at the end of a test. It gives up after 10 seconds.
 
 ## Nothing showing up?
 

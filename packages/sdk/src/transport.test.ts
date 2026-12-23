@@ -179,6 +179,21 @@ describe("createTransport", () => {
         expect(calls).toHaveLength(2);
     });
 
+    it("stops retrying once it is told to stop", async () => {
+        let stopped = false;
+        const { send, calls } = setUp([new Error("network down")], {
+            isStopped: () => stopped,
+            onError: undefined,
+        });
+
+        const sending = send({ events, errors: [] });
+        stopped = true;
+
+        await expect(sending).rejects.toThrow("closed before everything was sent");
+        await expect(send({ events, errors: [] })).rejects.toThrow();
+        expect(calls).toHaveLength(1);
+    });
+
     it("reports a failure once per outage", async () => {
         const onError = vi.fn();
         const { send } = setUp([response(500)], { maxRetries: 0, onError });

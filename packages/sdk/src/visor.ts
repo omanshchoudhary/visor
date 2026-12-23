@@ -21,6 +21,7 @@ export type VisorOptions = {
 
 const SHUTDOWN_SIGNALS = ["SIGTERM", "SIGINT"] as const;
 const SHUTDOWN_TIMEOUT_MS = 2000;
+const CLOSE_TIMEOUT_MS = 10_000;
 const MAX_BATCH_SIZE = 500; // the visor server rejects bigger batches
 const ERROR_CAPACITY = 100;
 const ERROR_BATCH_SIZE = 10;
@@ -46,11 +47,13 @@ export function visor(options: VisorOptions): Visor {
     if (!options.url || !options.key) return disabledVisor();
 
     const flushIntervalMs = options.flushIntervalMs ?? 5000;
+    let stopped = false;
     const transport = createTransport({
         url: options.url,
         key: options.key,
         maxRetries: options.maxRetries,
         onError: options.onError,
+        isStopped: () => stopped,
     });
     const queue = createEventQueue<RequestEvent>({
         capacity: options.capacity ?? 1000,
@@ -99,9 +102,16 @@ export function visor(options: VisorOptions): Visor {
     }
 
     return Object.assign(middleware, {
-        close: () => {
+        close: async () => {
             stopListening();
-            return closeQueues();
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const deadline = new Promise<void>((resolve) => {
+                timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
+            });
+
+            await Promise.race([closeQueues(), deadline]);
+            clearTimeout(timer);
+            stopped = true;
         },
         errorHandler: () => createErrorHandler({ record: (event) => errorQueue.add(event) }),
     });

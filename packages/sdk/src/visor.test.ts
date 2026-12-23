@@ -374,6 +374,25 @@ describe("visor on shutdown", () => {
         expect(kill).toHaveBeenCalledWith(process.pid, "SIGTERM");
     });
 
+    it("gives up closing after 10 seconds when visor hangs", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const hung = express();
+        hung.post("/api/ingest", () => undefined);
+        const middleware = await queued({ url: await listen(hung) });
+        let closed = false;
+
+        const closing = middleware.close().then(() => {
+            closed = true;
+        });
+        await vi.advanceTimersByTimeAsync(9_900);
+        expect(closed).toBe(false);
+        await vi.advanceTimersByTimeAsync(200);
+        await closing;
+        vi.useRealTimers();
+
+        expect(closed).toBe(true);
+    });
+
     it("stops listening once closed", async () => {
         const middleware = await queued(await receiver());
         expect(process.listenerCount("SIGTERM")).toBe(1);

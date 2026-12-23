@@ -13,6 +13,7 @@ export type TransportOptions = {
     baseDelayMs?: number; // default 500, first backoff step
     onError?: (error: Error) => void; // called once per failure streak, not per attempt
     fetchImpl?: typeof fetch; // injectable so tests need no visor server
+    isStopped?: () => boolean; // once true, nothing more is sent or retried
 };
 
 function sleep(ms: number): Promise<void> {
@@ -67,6 +68,10 @@ export function createTransport(
         }
 
         for (let attempt = 0; ; attempt += 1) {
+            if (options.isStopped?.()) {
+                throw new Error("closed before everything was sent");
+            }
+
             let error: Error | undefined;
             let retryable = true;
             let waitMs: number | undefined;
