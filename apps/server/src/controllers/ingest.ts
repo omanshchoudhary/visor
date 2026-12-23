@@ -6,14 +6,23 @@ import { EVENT_CONTRACT_VERSION } from "@visorhq/contract";
 import { HttpError } from "../errors.ts";
 import { bearerToken } from "../http.ts";
 import { storeBatch } from "../services/ingest.ts";
+import { storableText } from "../validation.ts";
 
 const MAX_BATCH_SIZE = 500;
 const MAX_INT32 = 2_147_483_647;
+// route and method are part of an index, and postgres refuses an index row that is too long
+const MAX_ROUTE_LENGTH = 500;
+const MAX_METHOD_LENGTH = 32;
+const MAX_TYPE_LENGTH = 200;
+const MAX_MESSAGE_LENGTH = 2000;
+const MAX_STACK_LENGTH = 32_000;
+
+const storable = (maxLength: number) => (value: string) => storableText(value, maxLength);
 
 const eventSchema = z.object({
     id: z.uuid(),
-    route: z.string().min(1),
-    method: z.string().min(1),
+    route: z.string().min(1).transform(storable(MAX_ROUTE_LENGTH)),
+    method: z.string().min(1).transform(storable(MAX_METHOD_LENGTH)),
     statusCode: z.number().int().min(100).max(599),
     // a request open for over 35 minutes (sse, long polls) would overflow the column; cap it, don't drop the batch
     durationUs: z
@@ -28,11 +37,11 @@ const MAX_ERRORS = 100;
 
 const errorSchema = z.object({
     id: z.uuid(),
-    route: z.string().min(1).max(500),
-    method: z.string().min(1).max(32),
-    type: z.string().min(1).max(200),
-    message: z.string().max(2000),
-    stack: z.string().max(32_000),
+    route: z.string().min(1).max(MAX_ROUTE_LENGTH).transform(storable(MAX_ROUTE_LENGTH)),
+    method: z.string().min(1).max(MAX_METHOD_LENGTH).transform(storable(MAX_METHOD_LENGTH)),
+    type: z.string().min(1).max(MAX_TYPE_LENGTH).transform(storable(MAX_TYPE_LENGTH)),
+    message: z.string().max(MAX_MESSAGE_LENGTH).transform(storable(MAX_MESSAGE_LENGTH)),
+    stack: z.string().max(MAX_STACK_LENGTH).transform(storable(MAX_STACK_LENGTH)),
     startedAt: z.number().int().positive(),
 });
 

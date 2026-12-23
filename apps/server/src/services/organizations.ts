@@ -5,6 +5,7 @@ import { config } from "../config.ts";
 import { requireMembership } from "./access.ts";
 import { normalizeEmail, throwIfNotFound } from "./helpers.ts";
 import { sendMail } from "./mailer.ts";
+import { inviteRateLimiter } from "./rate-limit.ts";
 import { hashToken, randomToken } from "./tokens.ts";
 import { inSerializableTransaction } from "./transactions.ts";
 
@@ -271,6 +272,8 @@ export async function createInvite(
     if (existingMember !== null) {
         throw new HttpError(409, "Already a member");
     }
+
+    inviteRateLimiter.consume(actorUserId, 1);
 
     // raw token only goes in the mail, db keeps the hash
     const token = randomToken();

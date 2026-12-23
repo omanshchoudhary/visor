@@ -6,6 +6,7 @@ import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import { normalizeEmail, throwIfConflict } from "./helpers.ts";
 import { sendMail } from "./mailer.ts";
+import { loginRateLimiter, signUpRateLimiter } from "./rate-limit.ts";
 import { hashToken, randomToken } from "./tokens.ts";
 
 const ACCESS_TOKEN_TTL = "15m";
@@ -49,6 +50,8 @@ export type LoginInput = {
 };
 
 export async function registerUser(input: RegisterInput): Promise<PublicUser> {
+    signUpRateLimiter.consume("all", 1);
+
     const email = normalizeEmail(input.email);
     const passwordHash = await hash(input.password);
 
@@ -72,6 +75,8 @@ export async function registerUser(input: RegisterInput): Promise<PublicUser> {
 
 export async function verifyCredentials(input: LoginInput): Promise<PublicUser> {
     const email = normalizeEmail(input.email);
+    loginRateLimiter.consume(email, 1);
+
     const user = await prisma.user.findUnique({
         where: { email },
         select: { id: true, email: true, name: true, passwordHash: true },
@@ -82,6 +87,8 @@ export async function verifyCredentials(input: LoginInput): Promise<PublicUser> 
     if (!user || !passwordMatches) {
         throw new HttpError(401, "Invalid email or password");
     }
+
+    loginRateLimiter.forget(email);
 
     return { id: user.id, email: user.email, name: user.name };
 }

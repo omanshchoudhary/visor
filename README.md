@@ -108,11 +108,13 @@ pnpm --filter @visorhq/server loadtest --duration 300 --rate 1000 --batch 50
 
 Ingest is rate limited per key, 500 events/s by default, so raise `INGEST_EVENTS_PER_SECOND` on the server before asking for more than that.
 
+Logins are limited to 10 tries per account, then one a minute. Sign-ups are limited to 50 at once across the server, then 6 a minute, and invites to 20 per user, then 20 an hour.
+
 There is no daily event limit unless you set one. `INGEST_DAILY_EVENT_LIMIT` caps how many events each organization can send per UTC day; once it's reached, ingest answers 429 with `Retry-After` until midnight and the SDK pauses until then.
 
 Old data is deleted every hour in small batches: raw events, errors and minute rollups after 7 days, hour rollups after 90 days and day rollups after 365 days. Change them with `RETENTION_EVENTS_DAYS`, `RETENTION_MINUTES_DAYS`, `RETENTION_HOURS_DAYS` and `RETENTION_DAYS_DAYS`.
 
-Latency is stored as a histogram of 17 bands that double in width, so p50, p95 and p99 stay correct over any range: merging minutes into hours and days is exact, never an average of percentiles. A reported percentile is the upper edge of its band, so it is never below the true value and always less than twice it (anything under 1 ms reports 1 ms, and anything over 32.8 s reports 32.8 s while the max keeps the real value). Tests check this against percentiles computed from raw events.
+Latency is stored as a histogram of 17 bands that double in width, so p50, p95 and p99 stay correct over any range: merging minutes into hours and days is exact, never an average of percentiles. A reported percentile is an estimate inside its band and never above the slowest request, so between 1 ms and 32.8 s it is always more than half and less than twice the true value. Tests check this against percentiles computed from raw events.
 
 ## Repository layout
 

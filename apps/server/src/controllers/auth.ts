@@ -13,20 +13,21 @@ import {
     startSession,
     verifyCredentials,
 } from "../services/auth.ts";
+import { emailSchema, nameSchema } from "../validation.ts";
 
 const registerSchema = z.object({
-    email: z.email(),
-    name: z.string().trim().min(1),
+    email: emailSchema,
+    name: nameSchema,
     password: z.string().min(8),
 });
 
 const loginSchema = z.object({
-    email: z.email(),
+    email: emailSchema,
     password: z.string().min(1),
 });
 
 const forgotPasswordSchema = z.object({
-    email: z.email(),
+    email: emailSchema,
 });
 
 const resetPasswordSchema = z.object({

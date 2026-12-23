@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { authenticatedUserId } from "../middleware/require-auth.ts";
 import * as organizations from "../services/organizations.ts";
+import { emailSchema, nameSchema } from "../validation.ts";
 
 type OrganizationParams = {
     organizationId: string;
@@ -18,7 +19,7 @@ type InviteParams = OrganizationParams & {
 
 const roleSchema = z.enum(["ADMIN", "MEMBER", "VIEWER"]);
 const organizationSchema = z.object({
-    name: z.string().trim().min(1),
+    name: nameSchema,
 });
 
 const createOrganizationSchema = organizationSchema;
@@ -29,7 +30,7 @@ const updateMemberRoleSchema = z.object({
 });
 
 const createInviteSchema = z.object({
-    email: z.email(),
+    email: emailSchema,
     role: roleSchema,
 });
 

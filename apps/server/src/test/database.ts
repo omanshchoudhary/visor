@@ -1,6 +1,11 @@
 import { prisma } from "../db.ts";
+import { inviteRateLimiter, loginRateLimiter, signUpRateLimiter } from "../services/rate-limit.ts";
 
 export async function resetDatabase(): Promise<void> {
+    for (const limiter of [inviteRateLimiter, loginRateLimiter, signUpRateLimiter]) {
+        limiter.reset();
+    }
+
     const tables = await prisma.$queryRaw<{ tablename: string }[]>`
         SELECT tablename FROM pg_tables
         WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'

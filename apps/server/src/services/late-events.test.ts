@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -76,6 +76,37 @@ describe("late events", () => {
         expect(await prisma.routeHour.findFirstOrThrow({ where: { hour } })).toMatchObject({
             requests: 1,
         });
+    });
+
+    it("rolls the other minutes when one can't be rolled", async () => {
+        const project = await prisma.project.findFirstOrThrow();
+        const store = (minutesAgo: number, route: string) =>
+            prisma.event.create({
+                data: {
+                    ...event(Date.now()),
+                    projectId: project.id,
+                    route,
+                    startedAt: new Date(Date.now() - minutesAgo * MINUTE_MS),
+                },
+            });
+        const tooLongForTheIndex = randomBytes(6000).toString("hex");
+        const lateAgo = [30, 20];
+
+        await store(3, tooLongForTheIndex);
+        await store(2, "/window");
+        await store(30, tooLongForTheIndex);
+        await store(20, "/late");
+        await prisma.lateMinute.createMany({
+            data: lateAgo.map((ago) => ({
+                minute: floorToMinute(new Date(Date.now() - ago * MINUTE_MS)),
+            })),
+        });
+
+        await expect(scheduler().tick()).rejects.toThrow();
+
+        const rolled = await prisma.routeMinute.findMany({ orderBy: { route: "asc" } });
+        expect(rolled.map((row) => row.route)).toEqual(["/late", "/window"]);
+        expect(await prisma.lateMinute.count()).toBe(1);
     });
 
     it("leaves recent events to the regular window", async () => {

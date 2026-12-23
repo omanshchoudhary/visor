@@ -54,6 +54,34 @@ export function daysToRoll(now: Date, lagDays: number): Date[] {
     return days;
 }
 
+// one bucket that can't be rolled must not hold back the others, so it fails after they ran
+async function rollEach(buckets: Date[], roll: (bucket: Date) => Promise<number>): Promise<number> {
+    const failures: unknown[] = [];
+    let rows = 0;
+
+    for (const bucket of buckets) {
+        try {
+            rows += await roll(bucket);
+        } catch (error) {
+            failures.push(error);
+        }
+    }
+
+    if (failures.length > 0) throw failures[0];
+
+    return rows;
+}
+
+// late minutes are rolled even when the regular window failed
+async function rollWindow(minutes: Date[], now: Date): Promise<number> {
+    const [regular] = await Promise.allSettled([rollEach(minutes, rollupMinute)]);
+    const late = await rollLateMinutes(now);
+
+    if (regular.status === "rejected") throw regular.reason;
+
+    return regular.value + late;
+}
+
 export type PeriodicJobOptions = {
     intervalMs: number;
     onTick: (now: Date) => Promise<number>;
@@ -110,15 +138,7 @@ function createBucketScheduler(options: BucketSchedulerOptions): Scheduler {
         intervalMs: options.intervalMs,
         errorMessage: "rollup tick failed",
         // Rolls every closed bucket in the window and answers with the rows written.
-        async onTick(now) {
-            let rows = 0;
-
-            for (const bucket of options.bucketsToRoll(now, options.lag)) {
-                rows += await options.rollBucket(bucket);
-            }
-
-            return rows;
-        },
+        onTick: (now) => rollEach(options.bucketsToRoll(now, options.lag), options.rollBucket),
     });
 }
 
@@ -127,17 +147,19 @@ export async function rollLateMinutes(now: Date): Promise<number> {
     const late = await prisma.lateMinute.findMany({ orderBy: { minute: "asc" } });
     const hours = new Map<number, Date>();
     const days = new Map<number, Date>();
+    const failures: unknown[] = [];
     let rows = 0;
 
     for (const { minute } of late) {
         // cleared before the roll, so events landing during it mark the minute again
-        await prisma.lateMinute.delete({ where: { minute } });
+        await prisma.lateMinute.deleteMany({ where: { minute } });
 
         try {
             rows += await rollupMinute(minute);
         } catch (error) {
             await prisma.lateMinute.createMany({ data: [{ minute }], skipDuplicates: true });
-            throw error;
+            failures.push(error);
+            continue;
         }
 
         const hour = floorToHour(minute);
@@ -154,18 +176,14 @@ export async function rollLateMinutes(now: Date): Promise<number> {
         if (day.getTime() + DAY_MS <= now.getTime()) rows += await rollupDay(day);
     }
 
+    if (failures.length > 0) throw failures[0];
+
     return rows;
 }
 
 // Rolls the last stretch once at startup, so minutes left behind while the server was down still count.
 export async function catchUp(now: Date, minutes: number): Promise<number> {
-    let rows = 0;
-
-    for (const minute of minutesToRoll(now, minutes)) {
-        rows += await rollupMinute(minute);
-    }
-
-    return rows + (await rollLateMinutes(now));
+    return rollWindow(minutesToRoll(now, minutes), now);
 }
 
 export type SchedulerOptions = {
@@ -177,15 +195,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
     return createPeriodicJob({
         intervalMs: options.intervalMs,
         errorMessage: "rollup tick failed",
-        async onTick(now) {
-            let rows = 0;
-
-            for (const minute of minutesToRoll(now, options.lagMinutes)) {
-                rows += await rollupMinute(minute);
-            }
-
-            return rows + (await rollLateMinutes(now));
-        },
+        onTick: (now) => rollWindow(minutesToRoll(now, options.lagMinutes), now),
     });
 }
 

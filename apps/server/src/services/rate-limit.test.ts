@@ -82,6 +82,17 @@ describe("createRateLimiter", () => {
         expect(() => limiter.consume("key", 1, 5_000)).toThrow(HttpError);
     });
 
+    it("starts over for a key it was told to forget", () => {
+        const limiter = createRateLimiter(options);
+        limiter.consume("a", 2000, 0);
+        limiter.consume("b", 2000, 0);
+
+        limiter.forget("a");
+
+        expect(() => limiter.consume("a", 2000, 0)).not.toThrow();
+        expect(() => limiter.consume("b", 1, 0)).toThrow(HttpError);
+    });
+
     it("answers 429 with the seconds left to wait", () => {
         const limiter = createRateLimiter(options);
         limiter.consume("key", 2000, 0);

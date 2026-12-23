@@ -9,10 +9,13 @@ export type Bucket = {
 export type RateLimiterOptions = {
     capacity: number;
     refillPerSecond: number;
+    message?: string;
 };
 
 export type RateLimiter = {
     consume: (key: string, cost: number, now?: number) => void;
+    forget: (key: string) => void;
+    reset: () => void;
 };
 
 const EVICT_THRESHOLD = 1024;
@@ -43,16 +46,45 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
 
         if (tokens < cost) {
             const retryAfter = Math.ceil((cost - tokens) / options.refillPerSecond);
-            throw new HttpError(429, "Rate limit exceeded", retryAfter);
+            throw new HttpError(429, options.message ?? "Rate limit exceeded", retryAfter);
         }
 
         buckets.set(key, { tokens: tokens - cost, lastRefillAt: now });
     }
 
-    return { consume };
+    return {
+        consume,
+        forget: (key) => {
+            buckets.delete(key);
+        },
+        reset: () => {
+            buckets.clear();
+        },
+    };
 }
 
 export const ingestRateLimiter = createRateLimiter({
     capacity: config.INGEST_BURST,
     refillPerSecond: config.INGEST_EVENTS_PER_SECOND,
+});
+
+// per account, and a successful login clears it
+export const loginRateLimiter = createRateLimiter({
+    capacity: 10,
+    refillPerSecond: 1 / 60,
+    message: "Too many login attempts. Try again in a minute.",
+});
+
+// shared by everyone, the address behind a proxy can't be trusted to tell visitors apart
+export const signUpRateLimiter = createRateLimiter({
+    capacity: 50,
+    refillPerSecond: 1 / 10,
+    message: "Too many sign-ups right now. Try again in a minute.",
+});
+
+// per user, so nobody can use visor to send mail in bulk
+export const inviteRateLimiter = createRateLimiter({
+    capacity: 20,
+    refillPerSecond: 1 / 180,
+    message: "Too many invites. Try again in a few minutes.",
 });

@@ -4,9 +4,10 @@ import { z } from "zod";
 import { REFRESH_COOKIE_NAME, refreshCookieOptions } from "../cookies.ts";
 import { authenticatedUserId } from "../middleware/require-auth.ts";
 import * as users from "../services/users.ts";
+import { nameSchema } from "../validation.ts";
 
 const updateMeSchema = z.object({
-    name: z.string().trim().min(1),
+    name: nameSchema,
 });
 
 const changePasswordSchema = z.object({

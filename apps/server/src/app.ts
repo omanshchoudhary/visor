@@ -3,6 +3,7 @@ import express, { type Express } from "express";
 
 import { httpLogger } from "./logger.ts";
 import { errorHandler, notFound } from "./middleware/error-handler.ts";
+import { rejectNullBytes } from "./middleware/reject-null-bytes.ts";
 import { requireAuth } from "./middleware/require-auth.ts";
 import { authRouter } from "./routes/auth.ts";
 import { healthHandler } from "./routes/health.ts";
@@ -15,6 +16,7 @@ export const app: Express = express();
 
 app.disable("x-powered-by");
 app.use(httpLogger);
+app.use(rejectNullBytes);
 app.use("/api/ingest", express.json({ limit: "4mb" }));
 app.use(express.json());
 app.use(cookieParser());

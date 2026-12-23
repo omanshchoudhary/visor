@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { authenticatedUserId } from "../middleware/require-auth.ts";
 import * as apiKeys from "../services/api-keys.ts";
+import { nameSchema } from "../validation.ts";
 
 type ProjectParams = {
     organizationId: string;
@@ -14,7 +15,7 @@ type ApiKeyParams = ProjectParams & {
 };
 
 const createApiKeySchema = z.object({
-    name: z.string().trim().min(1),
+    name: nameSchema,
     type: z.enum(["INGEST", "READ"]),
 });
 
