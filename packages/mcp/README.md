@@ -57,6 +57,7 @@ Open your agent in your project and ask in your own words:
 
 - Your agent gets error messages, stack traces and route names. It never gets request bodies or headers, because Visor never collects them.
 - Error messages can contain text that strangers sent to your API. The tools tell the agent to treat it as data, but read what your agent suggests before you accept it.
+- Requests and response times run about 2 minutes behind. New errors show up right away.
 - One key can ask 60 times at once, then once per second.
 
 ## License
