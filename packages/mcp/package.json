@@ -1,6 +1,6 @@
 {
   "name": "@visorhq/mcp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "MCP server for Visor. Lets a coding agent read your API's errors, slow routes and deploys.",
   "keywords": [
     "mcp",
