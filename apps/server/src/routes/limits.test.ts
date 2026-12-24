@@ -43,6 +43,21 @@ describe("limits", () => {
         expect(statuses[10]).toBe(429);
     });
 
+    it("ignores a forwarded address when no proxy is trusted", async () => {
+        const statuses = [];
+
+        for (let attempt = 0; attempt < 11; attempt += 1) {
+            const answer = await tryLogin("ghost@example.com", "wrong").set(
+                "X-Forwarded-For",
+                `192.0.2.${attempt}`,
+            );
+            statuses.push(answer.status);
+        }
+
+        expect(statuses.slice(0, 10).every((status) => status === 401)).toBe(true);
+        expect(statuses[10]).toBe(429);
+    });
+
     it("starts the count over after a successful login", async () => {
         await signUp("owner@example.com");
 

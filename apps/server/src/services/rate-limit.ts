@@ -14,6 +14,7 @@ export type RateLimiterOptions = {
 
 export type RateLimiter = {
     consume: (key: string, cost: number, now?: number) => void;
+    refund: (key: string, cost: number) => void;
     forget: (key: string) => void;
     reset: () => void;
 };
@@ -22,11 +23,19 @@ const EVICT_THRESHOLD = 1024;
 
 export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
     const buckets = new Map<string, Bucket>();
-    const fullRefillMs = (options.capacity / options.refillPerSecond) * 1000;
 
+    function tokensAt(bucket: Bucket, now: number): number {
+        const elapsed = Math.max(0, now - bucket.lastRefillAt);
+        return Math.min(
+            options.capacity,
+            bucket.tokens + (elapsed / 1000) * options.refillPerSecond,
+        );
+    }
+
+    // a full bucket is the same as none
     function prune(now: number): void {
         for (const [key, bucket] of buckets) {
-            if (now - bucket.lastRefillAt >= fullRefillMs) {
+            if (tokensAt(bucket, now) >= options.capacity) {
                 buckets.delete(key);
             }
         }
@@ -38,11 +47,7 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
         }
 
         const bucket = buckets.get(key) ?? { tokens: options.capacity, lastRefillAt: now };
-        const elapsed = Math.max(0, now - bucket.lastRefillAt);
-        const tokens = Math.min(
-            options.capacity,
-            bucket.tokens + (elapsed / 1000) * options.refillPerSecond,
-        );
+        const tokens = tokensAt(bucket, now);
 
         if (tokens < cost) {
             const retryAfter = Math.ceil((cost - tokens) / options.refillPerSecond);
@@ -54,6 +59,12 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
 
     return {
         consume,
+        refund: (key, cost) => {
+            const bucket = buckets.get(key);
+            if (bucket !== undefined) {
+                bucket.tokens += cost;
+            }
+        },
         forget: (key) => {
             buckets.delete(key);
         },
@@ -68,11 +79,20 @@ export const ingestRateLimiter = createRateLimiter({
     refillPerSecond: config.INGEST_EVENTS_PER_SECOND,
 });
 
-// per account, and a successful login clears it
+const LOGIN_LIMIT_MESSAGE = "Too many login attempts. Try again in a minute.";
+
+// per account and visitor address, and a successful login clears it
 export const loginRateLimiter = createRateLimiter({
     capacity: 10,
     refillPerSecond: 1 / 60,
-    message: "Too many login attempts. Try again in a minute.",
+    message: LOGIN_LIMIT_MESSAGE,
+});
+
+// per account from every address together, so one address alone can't use it up
+export const accountLoginRateLimiter = createRateLimiter({
+    capacity: 100,
+    refillPerSecond: 1 / 6,
+    message: LOGIN_LIMIT_MESSAGE,
 });
 
 // shared by everyone, the address behind a proxy can't be trusted to tell visitors apart

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { HttpError } from "../errors.ts";
 import { createRateLimiter } from "./rate-limit.ts";
@@ -91,6 +91,37 @@ describe("createRateLimiter", () => {
 
         expect(() => limiter.consume("a", 2000, 0)).not.toThrow();
         expect(() => limiter.consume("b", 1, 0)).toThrow(HttpError);
+    });
+
+    it("gives a refunded charge back, but never more than the burst", () => {
+        const limiter = createRateLimiter(options);
+        limiter.consume("key", 2000, 0);
+
+        limiter.refund("key", 500);
+
+        expect(() => limiter.consume("key", 501, 0)).toThrow(HttpError);
+        expect(() => limiter.consume("key", 500, 0)).not.toThrow();
+
+        limiter.refund("key", 9000);
+
+        expect(() => limiter.consume("key", 2001, 0)).toThrow(HttpError);
+    });
+
+    it("drops buckets that are full again and keeps the others", () => {
+        const deleted = vi.spyOn(Map.prototype, "delete");
+        const limiter = createRateLimiter(options);
+        limiter.consume("spent", 2000, 0);
+        for (let index = 0; index < 1023; index += 1) {
+            limiter.consume(`once-${index}`, 1, 0);
+        }
+
+        limiter.consume("next", 1, 1000);
+
+        const keys = deleted.mock.calls.map(([key]) => String(key));
+        deleted.mockRestore();
+        expect(keys.filter((key) => key.startsWith("once-"))).toHaveLength(1023);
+        expect(keys).not.toContain("spent");
+        expect(() => limiter.consume("spent", 501, 1000)).toThrow(HttpError);
     });
 
     it("answers 429 with the seconds left to wait", () => {

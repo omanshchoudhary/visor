@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { REFRESH_COOKIE_NAME, refreshCookieOptions } from "../cookies.ts";
 import { HttpError } from "../errors.ts";
+import { visitorNetwork } from "../http.ts";
 import { logger } from "../logger.ts";
 import {
     registerUser,
@@ -47,7 +48,7 @@ export const register: RequestHandler = async (req, res) => {
 
 export const login: RequestHandler = async (req, res) => {
     const body = loginSchema.parse(req.body);
-    const user = await verifyCredentials(body);
+    const user = await verifyCredentials(body, visitorNetwork(req.ip));
     const tokens = await startSession(user.id);
     res.cookie(REFRESH_COOKIE_NAME, tokens.refreshToken, {
         ...refreshCookieOptions,

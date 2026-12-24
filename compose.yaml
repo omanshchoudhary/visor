@@ -37,6 +37,7 @@ services:
       PORT: 3000
       AUTH_SECRET: dev-only-secret-never-use-in-production
       APP_URL: http://localhost:8080
+      TRUST_PROXY_HOPS: 1 # caddy
       SMTP_HOST: mailpit
     depends_on:
       postgres:

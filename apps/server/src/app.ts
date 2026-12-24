@@ -1,6 +1,7 @@
 import cookieParser from "cookie-parser";
 import express, { type Express } from "express";
 
+import { config } from "./config.ts";
 import { recordDeploy } from "./controllers/deploys.ts";
 import { httpLogger } from "./logger.ts";
 import { errorHandler, notFound } from "./middleware/error-handler.ts";
@@ -16,6 +17,7 @@ import { usersRouter } from "./routes/users.ts";
 export const app: Express = express();
 
 app.disable("x-powered-by");
+app.set("trust proxy", config.TRUST_PROXY_HOPS);
 app.use(httpLogger);
 app.use(rejectNullBytes);
 app.use("/api/ingest", express.json({ limit: "4mb" }));
