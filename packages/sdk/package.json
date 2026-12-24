@@ -1,6 +1,6 @@
 {
   "name": "@visorhq/node",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Request and error monitoring for Node.js and Express. The SDK for Visor, open-source API monitoring.",
   "keywords": [
     "express",

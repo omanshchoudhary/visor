@@ -16,7 +16,7 @@ export type TransportOptions = {
     isStopped?: () => boolean; // once true, nothing more is sent or retried
 };
 
-function sleep(ms: number): Promise<void> {
+export function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => {
         const timer = setTimeout(resolve, ms);
         timer.unref?.();
@@ -26,7 +26,7 @@ function sleep(ms: number): Promise<void> {
 // past this, waiting inside the send would stall the queue, so pause instead
 const MAX_RETRY_AFTER_WAIT_MS = 10_000;
 
-function retryAfterMs(header: string | null): number | undefined {
+export function retryAfterMs(header: string | null): number | undefined {
     if (header === null) return undefined;
     const trimmed = header.trim();
     if (trimmed === "") return undefined;

@@ -299,6 +299,83 @@ describe("visor", () => {
     });
 });
 
+describe("visor on a new deploy", () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        vi.stubEnv("RENDER_GIT_COMMIT", "a1f9c2e");
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllEnvs();
+    });
+
+    async function deployReceiver(status = 201) {
+        const versions: string[] = [];
+        const app = express();
+        app.use(express.json());
+        app.post("/api/deploys", (req, res) => {
+            versions.push((req.body as { version: string }).version);
+            res.set("Retry-After", "0").sendStatus(status);
+        });
+
+        return { url: await listen(app), versions };
+    }
+
+    async function startUp() {
+        await vi.advanceTimersByTimeAsync(1000);
+        vi.useRealTimers();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    it.each([
+        ["the commit the host sets", undefined, ["a1f9c2e"]],
+        ["the version it is given", "v1.4.0", ["v1.4.0"]],
+        ["nothing when it is turned off", false as const, []],
+    ])("reports %s", async (_name, version, expected) => {
+        const target = await deployReceiver();
+
+        const v = visor({ url: target.url, key: "visor_ingest_abc", version });
+        await startUp();
+        await v.close();
+
+        expect(target.versions).toEqual(expected);
+    });
+
+    it("reports nothing when there is no version", async () => {
+        vi.stubEnv("RENDER_GIT_COMMIT", undefined);
+        const target = await deployReceiver();
+
+        const v = visor({ url: target.url, key: "visor_ingest_abc" });
+        await startUp();
+        await v.close();
+
+        expect(target.versions).toEqual([]);
+    });
+
+    it.each([401, 404, 500])("keeps a %i on the deploy away from onError", async (status) => {
+        const onError = vi.fn();
+        const target = await deployReceiver(status);
+
+        const v = visor({ url: target.url, key: "visor_ingest_abc", maxRetries: 0, onError });
+        await startUp();
+        await v.close();
+
+        expect(target.versions).toHaveLength(1);
+        expect(onError).not.toHaveBeenCalled();
+    });
+
+    it("reports nothing once it is closed", async () => {
+        const target = await deployReceiver();
+
+        const v = visor({ url: target.url, key: "visor_ingest_abc" });
+        await v.close();
+        await startUp();
+
+        expect(target.versions).toEqual([]);
+    });
+});
+
 describe("visor on shutdown", () => {
     let saved: NodeJS.SignalsListener[] = [];
 
@@ -357,6 +434,25 @@ describe("visor on shutdown", () => {
             expect(target.batches.flat()).toHaveLength(1);
         });
         expect(kill).not.toHaveBeenCalled();
+    });
+
+    it("reports no deploy after the signal when the host is still finishing", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        const reported = vi.fn();
+        const app = express();
+        app.post("/api/deploys", (_req, res) => {
+            reported();
+            res.sendStatus(201);
+        });
+        process.on("SIGTERM", () => undefined);
+        visor({ url: await listen(app), key: "visor_ingest_abc", version: "a1f9c2e" });
+
+        process.emit("SIGTERM", "SIGTERM");
+        await vi.advanceTimersByTimeAsync(1000);
+        vi.useRealTimers();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        expect(reported).not.toHaveBeenCalled();
     });
 
     it("gives up on a hung visor and still exits", async () => {

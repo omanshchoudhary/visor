@@ -49,18 +49,47 @@ If the URL or key is missing, Visor turns itself off with a warning and your app
 
 ## Options
 
-| Option            | Default  | Does                                          |
-| ----------------- | -------- | --------------------------------------------- |
-| `url`             | Required | Base URL of your Visor server                 |
-| `key`             | Required | Ingest key for the project                    |
-| `batchSize`       | `50`     | Requests that trigger a send                  |
-| `capacity`        | `1000`   | Most requests held in memory, oldest dropped  |
-| `flushIntervalMs` | `5000`   | How often waiting data is sent                |
-| `maxRetries`      | `3`      | Retries after a failed send                   |
-| `onError`         | None     | Called once when sending starts to fail       |
-| `flushOnExit`     | `true`   | Sends what is waiting on `SIGTERM` or `SIGINT` |
+| Option            | Default            | Does                                                            |
+| ----------------- | ------------------ | --------------------------------------------------------------- |
+| `url`             | Required           | Base URL of your Visor server                                   |
+| `key`             | Required           | Ingest key for the project                                      |
+| `batchSize`       | `50`               | Requests that trigger a send                                    |
+| `capacity`        | `1000`             | Most requests held in memory, oldest dropped                    |
+| `flushIntervalMs` | `5000`             | How often waiting data is sent                                  |
+| `maxRetries`      | `3`                | Retries after a failed send                                     |
+| `onError`         | None               | Called once when sending starts to fail                         |
+| `flushOnExit`     | `true`             | Sends what is waiting on `SIGTERM` or `SIGINT`                  |
+| `version`         | Your host's commit | Version to report as a [deploy](#deploys), `false` turns it off |
 
 Call `await v.close()` to send what is waiting and stop, for example at the end of a test. It gives up after 10 seconds.
+
+## Deploys
+
+When your app starts, the SDK tells Visor which version is running. A new version shows up as a deploy, and Visor compares errors and latency before and after it. Restarting the same version adds nothing.
+
+On these hosts it finds the commit by itself:
+
+| Host    | Reads                    | Needs                                                                                             |
+| ------- | ------------------------ | ------------------------------------------------------------------------------------------------- |
+| Render  | `RENDER_GIT_COMMIT`      | Nothing                                                                                           |
+| Railway | `RAILWAY_GIT_COMMIT_SHA` | A deploy from GitHub                                                                              |
+| Heroku  | `HEROKU_BUILD_COMMIT`    | [Dyno metadata](https://devcenter.heroku.com/articles/dyno-metadata) with its build metadata flag |
+
+On any other host, pass it yourself:
+
+```ts
+const v = visor({
+  url: process.env.VISOR_URL,
+  key: process.env.VISOR_KEY,
+  version: process.env.GIT_COMMIT,
+});
+```
+
+Without a version, nothing is reported. To turn this off, set `version: false`.
+
+It is sent in the background, about a second after your app starts, so an app that stops sooner reports nothing. If Visor can't be reached or has an error, the SDK tries again up to `maxRetries` times. It never calls `onError` for this. Versions over 100 characters are cut.
+
+A preview environment that uses the same key reports its version too. Give it its own project, or set `version: false` there.
 
 ## Nothing showing up?
 
@@ -76,7 +105,7 @@ const v = visor({
 
 ## What it sends
 
-For each request: the route template (`/users/:id`, not `/users/42`), method, status code, duration and start time. For each error: its type, message and stack, with the route and method.
+For each request: the route template (`/users/:id`, not `/users/42`), method, status code, duration and start time. For each error: its type, message and stack, with the route and method. When your app starts: its version, if there is one.
 
 It never reads headers, bodies, cookies or query values. Emails, card numbers and common formats of tokens, passwords and API keys are masked in your app before an error is sent. Masking is best effort, so an unusual secret can still get through. Keep secrets out of error messages.
 

@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, RequestHandler } from "express";
 
 import type { ErrorEvent, RequestEvent } from "@visorhq/contract";
 
+import { deployVersion, reportDeploy } from "./deploy.ts";
 import { createErrorHandler } from "./error-handler.ts";
 import { createRequestMiddleware } from "./middleware.ts";
 import { createEventQueue } from "./queue.ts";
@@ -17,6 +18,7 @@ export type VisorOptions = {
     maxRetries?: number; // default 3
     onError?: (error: Error) => void; // called once per outage
     flushOnExit?: boolean; // default true, sends what is queued on SIGTERM or SIGINT
+    version?: string | false; // default is the commit your host sets, false reports no deploys
 };
 
 const SHUTDOWN_SIGNALS = ["SIGTERM", "SIGINT"] as const;
@@ -69,6 +71,16 @@ export function visor(options: VisorOptions): Visor {
         flushIntervalMs,
         send: (items) => transport({ events: [], errors: items }),
     });
+    const version = deployVersion(options.version);
+    const stopReport =
+        version === undefined
+            ? undefined
+            : reportDeploy({
+                  url: options.url,
+                  key: options.key,
+                  version,
+                  maxRetries: options.maxRetries,
+              });
 
     async function closeQueues(): Promise<void> {
         await Promise.all([queue.close(), errorQueue.close()]);
@@ -82,6 +94,7 @@ export function visor(options: VisorOptions): Visor {
 
     function onSignal(signal: NodeJS.Signals): void {
         stopListening();
+        stopReport?.();
         // our listener replaced node's default exit, so exit ourselves unless the host handles it
         const hostHandles = process.listenerCount(signal) > 0;
 
@@ -104,6 +117,7 @@ export function visor(options: VisorOptions): Visor {
     return Object.assign(middleware, {
         close: async () => {
             stopListening();
+            stopReport?.();
             let timer: ReturnType<typeof setTimeout> | undefined;
             const deadline = new Promise<void>((resolve) => {
                 timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
