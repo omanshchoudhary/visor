@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { StackFrame } from "../api/issues.ts";
 import {
+    brokeIn,
     countErrors,
     frameLocation,
     groupFrames,
@@ -16,6 +17,18 @@ import {
 function frame(file: string, app: boolean): StackFrame {
     return { function: "run", file, line: 3, column: 7, app };
 }
+
+describe("brokeIn", () => {
+    const unnamed = { ...frame("src/cart.ts", true), function: "<anonymous>" };
+    const at = (stack: StackFrame[]) =>
+        brokeIn(stack[0] ?? unnamed, { stack, method: "GET", route: "/cart/:id" });
+
+    it("prefers a name from the same file and falls back to the route", () => {
+        expect(at([frame("src/cart.ts", true)])).toBe("run");
+        expect(at([unnamed, frame("src/cart.ts", true)])).toBe("run");
+        expect(at([unnamed, frame("src/async-handler.ts", true)])).toBe("GET /cart/:id");
+    });
+});
 
 describe("issue state", () => {
     it("shows open issues unless resolved is asked for", () => {

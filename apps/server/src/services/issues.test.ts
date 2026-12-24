@@ -235,4 +235,18 @@ describe("culpritOf", () => {
         expect(culpritOf([library], "POST", "/checkout")).toBe("wrap (node_modules/lib/index.js)");
         expect(culpritOf([], "POST", "/checkout")).toBe("POST /checkout");
     });
+
+    it("says the route or the function around it when the code has no name", () => {
+        const unnamed = frame({ function: "<anonymous>" });
+        const elsewhere = frame({ function: "asyncHandler", file: "src/async-handler.ts" });
+        const library = frame({ function: "<anonymous>", file: "node_modules/x.js", app: false });
+
+        expect(culpritOf([unnamed, elsewhere], "GET", "/coupons/:code")).toBe(
+            "GET /coupons/:code (src/checkout.ts)",
+        );
+        expect(culpritOf([unnamed, frame()], "GET", "/coupons/:code")).toBe(
+            "charge (src/checkout.ts)",
+        );
+        expect(culpritOf([library], "GET", "/a")).toBe("<anonymous> (node_modules/x.js)");
+    });
 });

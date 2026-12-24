@@ -59,6 +59,18 @@ export function frameLocation(frame: StackFrame): string {
     return `${frame.file}:${frame.line}:${frame.column}`;
 }
 
+// express handlers often have no name, and then the route says more
+export function brokeIn(
+    top: StackFrame,
+    { stack, method, route }: Pick<Occurrence, "method" | "route"> & { stack: StackFrame[] },
+): string {
+    const named = stack.find(
+        (frame) => frame.file === top.file && !frame.function.endsWith("<anonymous>"),
+    );
+
+    return named?.function ?? `${method} ${route}`;
+}
+
 export type FrameGroup = { app: boolean; start: number; frames: StackFrame[] };
 
 export function groupFrames(frames: StackFrame[]): FrameGroup[] {

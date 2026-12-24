@@ -22,6 +22,7 @@ import { errorMessage } from "../components/ui.ts";
 import { formatPointTime } from "../metrics/chart-format.ts";
 import { RANGE_NAMES, formatCount } from "../metrics/format.ts";
 import {
+    brokeIn,
     countErrors,
     frameLocation,
     groupFrames,
@@ -194,9 +195,10 @@ function FirstDeploy({ deploy }: { deploy: DeployMark | null }) {
 }
 
 function BrokeAt({ issue }: { issue: IssueDetail }) {
-    const frame = issue.latest?.stack.find((item) => item.app);
+    const { latest } = issue;
+    const frame = latest?.stack.find((item) => item.app);
 
-    if (frame === undefined) {
+    if (latest === null || frame === undefined) {
         return (
             <div className="flex min-w-0 flex-col gap-2 border-l-4 border-line-strong pl-5">
                 <h2 className="text-[13px] text-fg-2">Seen at</h2>
@@ -211,7 +213,8 @@ function BrokeAt({ issue }: { issue: IssueDetail }) {
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-4 border-l-4 border-accent bg-surface py-5 pl-5">
             <div className="flex min-w-0 flex-col gap-2">
                 <h2 className="text-[13px] text-fg-2">
-                    Broke in your code, in <span className="text-fg">{frame.function}</span>
+                    Broke in your code, in{" "}
+                    <span className="break-all text-fg">{brokeIn(frame, latest)}</span>
                 </h2>
                 <code className="text-[20px] leading-snug font-medium break-all text-accent-text sm:text-[26px]">
                     {location}

@@ -112,11 +112,9 @@ function frameKey(frame: StackFrame): string {
 }
 
 // handlers written inside app.get() have no name, so in one file they all look the same
-function brokeInUnnamedCode(frames: StackFrame[]): boolean {
-    const [top] = frames;
-    if (top === undefined || !top.app) return false;
-
-    return !frames.some((frame) => frame.file === top.file && !frame.function.endsWith(UNNAMED));
+function nameAround(top: StackFrame, frames: StackFrame[]): string | undefined {
+    return frames.find((frame) => frame.file === top.file && !frame.function.endsWith(UNNAMED))
+        ?.function;
 }
 
 export function fingerprintOf(
@@ -135,7 +133,9 @@ export function fingerprintOf(
     } else {
         for (const frame of chosen) parts.push(frameKey(frame));
     }
-    if (brokeInUnnamedCode(chosen)) parts.push(`${method} ${route}`);
+
+    const [top] = chosen;
+    if (top?.app && nameAround(top, chosen) === undefined) parts.push(`${method} ${route}`);
 
     return createHash("sha256").update(parts.join("\n")).digest("hex");
 }
@@ -145,5 +145,7 @@ export function culpritOf(frames: StackFrame[], method: string, route: string): 
 
     if (frame === undefined) return `${method} ${route}`;
 
-    return `${frame.function} (${frame.file})`;
+    const name = frame.app ? (nameAround(frame, frames) ?? `${method} ${route}`) : frame.function;
+
+    return `${name} (${frame.file})`;
 }
