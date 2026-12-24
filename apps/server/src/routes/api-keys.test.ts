@@ -114,6 +114,41 @@ describe("api key routes", () => {
         expect(created.status).toBe(403);
     });
 
+    it("hides keys from a viewer and lets only an admin revoke", async () => {
+        const { owner, organizationId, projectId } = await setUpProject();
+        const member = await signUp("member@example.com");
+        const viewer = await signUp("viewer@example.com");
+        await addMember(member, organizationId, "MEMBER");
+        await addMember(viewer, organizationId, "VIEWER");
+        const url = `/api/orgs/${organizationId}/projects/${projectId}/keys`;
+        const existing = await request(app)
+            .post(url)
+            .set("Authorization", `Bearer ${owner.token}`)
+            .send({ name: "production", type: "INGEST" });
+        const apiKeyId = (existing.body as { id: string }).id;
+
+        const listed = await request(app).get(url).set("Authorization", `Bearer ${viewer.token}`);
+        const created = await request(app)
+            .post(url)
+            .set("Authorization", `Bearer ${viewer.token}`)
+            .send({ name: "staging", type: "INGEST" });
+        const revokedByViewer = await request(app)
+            .delete(`${url}/${apiKeyId}`)
+            .set("Authorization", `Bearer ${viewer.token}`);
+        const revokedByMember = await request(app)
+            .delete(`${url}/${apiKeyId}`)
+            .set("Authorization", `Bearer ${member.token}`);
+
+        expect(listed.status).toBe(403);
+        expect(listed.body).toEqual({ error: "Forbidden" });
+        expect(created.status).toBe(403);
+        expect(revokedByViewer.status).toBe(403);
+        expect(revokedByMember.status).toBe(403);
+        expect(await prisma.apiKey.findMany({ select: { id: true, revokedAt: true } })).toEqual([
+            { id: apiKeyId, revokedAt: null },
+        ]);
+    });
+
     it("revokes a key and keeps the first revocation time", async () => {
         const { owner, organizationId, projectId } = await setUpProject();
         const created = await request(app)

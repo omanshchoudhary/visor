@@ -6,14 +6,14 @@ import { useNavigate } from "react-router";
 import { ApiError } from "../api/client.ts";
 import { deleteProject } from "../api/projects.ts";
 import type { Project } from "../api/projects.ts";
-import { FIELD_CLASS } from "./ui.ts";
+import { FIELD_CLASS, errorMessage } from "./ui.ts";
 
 const DANGER_BUTTON =
     "self-start border border-critical px-[22px] py-[13px] text-sm text-critical disabled:opacity-60";
 
 function problemText(caught: unknown): string {
     return caught instanceof ApiError && caught.status < 500
-        ? caught.message
+        ? errorMessage(caught)
         : "Something went wrong. Part of the project may still be there. Try again.";
 }
 

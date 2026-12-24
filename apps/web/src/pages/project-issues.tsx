@@ -140,7 +140,8 @@ function Empty({ data, state }: { data: IssueList; state: IssueState }) {
     if (state === "resolved") {
         return (
             <Notice title="No resolved issues">
-                Open an issue and choose "Mark as resolved" once the bug is fixed. It moves here.
+                Once a bug is fixed, an admin or member can mark its issue as resolved. It moves
+                here.
             </Notice>
         );
     }

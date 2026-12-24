@@ -17,6 +17,10 @@ import { Spinner } from "../components/spinner.tsx";
 import { Split } from "../components/split.tsx";
 import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
+function canListKeys(role: Role | undefined): boolean {
+    return role === "ADMIN" || role === "MEMBER";
+}
+
 function formatDate(value: string | null): string {
     return value === null ? "never" : new Date(value).toLocaleDateString();
 }
@@ -37,7 +41,7 @@ function RevealedKey({ created, onDismiss }: { created: CreatedApiKey; onDismiss
         <div className="flex flex-col gap-4 border border-accent-text bg-panel px-6 py-5">
             <div className="flex flex-col gap-2">
                 <Label className="text-accent-text">Copy this key now</Label>
-                <p className="text-[13px] leading-[1.7] text-fg-2">
+                <p className="text-[13px] leading-[1.7] break-words text-fg-2">
                     This is the only time {created.name} is shown in full. Once you leave this page
                     it can never be read again, only revoked and replaced.
                 </p>
@@ -142,7 +146,13 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
     );
 }
 
-function ApiKeyRow({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: () => Promise<void> }) {
+type ApiKeyRowProps = {
+    apiKey: ApiKey;
+    canRevoke: boolean;
+    onRevoke: () => Promise<void>;
+};
+
+function ApiKeyRow({ apiKey, canRevoke, onRevoke }: ApiKeyRowProps) {
     const [confirming, setConfirming] = useState(false);
     const [revoking, setRevoking] = useState(false);
 
@@ -158,7 +168,7 @@ function ApiKeyRow({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: () => Promi
 
     return (
         <li className="flex flex-wrap items-center justify-between gap-4 border-b border-line py-3.5">
-            <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-1 break-words">
                 <span className="text-sm text-fg">{apiKey.name}</span>
                 <span className="text-xs text-muted">
                     {apiKey.keyPrefix}... · Last used {formatDate(apiKey.lastUsedAt)}
@@ -167,7 +177,7 @@ function ApiKeyRow({ apiKey, onRevoke }: { apiKey: ApiKey; onRevoke: () => Promi
             <div className="flex items-center gap-5">
                 <Label className="text-fg-2">{apiKey.type}</Label>
                 {apiKey.revokedAt === null ? (
-                    confirming ? (
+                    !canRevoke ? null : confirming ? (
                         <span className="flex items-center gap-3">
                             <button
                                 type="button"
@@ -233,23 +243,36 @@ function ProjectPageContent({
     const [role, setRole] = useState<Role | undefined>(undefined);
     const [created, setCreated] = useState<CreatedApiKey | undefined>(undefined);
     const [error, setError] = useState<string | undefined>(undefined);
+    const [keysError, setKeysError] = useState<string | undefined>(undefined);
     const [revokeError, setRevokeError] = useState<string | undefined>(undefined);
 
     useEffect(() => {
         let ignore = false;
 
+        async function loadKeys(orgId: string, id: string) {
+            try {
+                const list = await listApiKeys(orgId, id);
+                if (!ignore) {
+                    setKeys(list);
+                }
+            } catch (caught) {
+                if (!ignore) {
+                    setKeysError(errorMessage(caught));
+                }
+            }
+        }
+
         async function load(orgId: string, id: string) {
             try {
-                const [found, list, organization] = await Promise.all([
+                const [found, organization] = await Promise.all([
                     getProject(orgId, id),
-                    listApiKeys(orgId, id),
-                    getOrganization(orgId),
+                    getOrganization(orgId).catch(() => undefined),
                 ]);
                 if (!ignore) {
                     setProject(found);
-                    setKeys(list);
-                    setRole(organization.role);
+                    setRole(organization?.role);
                     setError(undefined);
+                    if (canListKeys(organization?.role)) void loadKeys(orgId, id);
                 }
             } catch (caught) {
                 if (!ignore) {
@@ -266,8 +289,11 @@ function ProjectPageContent({
     }, [organizationId, projectId]);
 
     async function refreshKeys() {
+        if (!canListKeys(role)) return;
+
         try {
             setKeys(await listApiKeys(organizationId, projectId));
+            setKeysError(undefined);
         } catch {
             return;
         }
@@ -300,17 +326,14 @@ function ProjectPageContent({
         );
     }
 
-    if (project === undefined || keys === undefined) {
+    if (project === undefined) {
         return <Spinner label="Loading project..." />;
     }
 
+    const loadingKeys = canListKeys(role) && keys === undefined && keysError === undefined;
+
     return (
         <section className="flex flex-col gap-10">
-            {revokeError !== undefined && (
-                <p role="alert" className="text-[13px] text-critical">
-                    {revokeError}
-                </p>
-            )}
             <div className="flex flex-col gap-3">
                 <Label>Project</Label>
                 <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] break-words text-fg">
@@ -328,44 +351,73 @@ function ProjectPageContent({
             <ProjectActivity
                 organizationId={organizationId ?? ""}
                 projectId={projectId ?? ""}
-                hasIngestKey={keys.some((key) => key.type === "INGEST" && key.revokedAt === null)}
+                role={role}
+                hasIngestKey={
+                    loadingKeys
+                        ? undefined
+                        : (keys ?? []).some(
+                              (key) => key.type === "INGEST" && key.revokedAt === null,
+                          )
+                }
                 revealedKey={created?.type === "INGEST" ? created.key : undefined}
                 onFirstEvent={() => void refreshKeys()}
             >
                 <OverviewDashboard organizationId={organizationId} projectId={projectId} />
             </ProjectActivity>
-            <Split
-                aside={
-                    <div className="flex flex-col gap-4">
-                        <Label>New key</Label>
-                        <CreateApiKey
-                            organizationId={organizationId ?? ""}
-                            projectId={projectId ?? ""}
-                            onCreated={onCreated}
-                        />
-                    </div>
-                }
-            >
-                {keys.length === 0 ? (
-                    <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
-                        No keys yet. An ingest key lets the SDK send events. A read key is for the
-                        MCP server, which is coming soon.
-                    </p>
-                ) : (
-                    <div className="flex flex-col gap-4">
-                        <Label>API keys</Label>
-                        <ul className="flex flex-col border-t border-line">
-                            {keys.map((key) => (
-                                <ApiKeyRow
-                                    key={key.id}
-                                    apiKey={key}
-                                    onRevoke={() => onRevoke(key.id)}
+            {role === undefined ? (
+                <p role="alert" className="text-[13px] text-critical">
+                    Couldn't load your role in this organization, so some actions are hidden. Reload
+                    the page to try again.
+                </p>
+            ) : role === "VIEWER" ? null : loadingKeys ? (
+                <Spinner label="Loading API keys..." />
+            ) : (
+                <Split
+                    aside={
+                        role === "ADMIN" ? (
+                            <div className="flex flex-col gap-4">
+                                <Label>New key</Label>
+                                <CreateApiKey
+                                    organizationId={organizationId ?? ""}
+                                    projectId={projectId ?? ""}
+                                    onCreated={onCreated}
                                 />
-                            ))}
-                        </ul>
-                    </div>
-                )}
-            </Split>
+                            </div>
+                        ) : null
+                    }
+                >
+                    {keysError !== undefined ? (
+                        <p role="alert" className="text-[13px] text-critical">
+                            Couldn't load the API keys: {keysError}
+                        </p>
+                    ) : keys === undefined || keys.length === 0 ? (
+                        <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
+                            {role === "ADMIN"
+                                ? "No keys yet. An ingest key lets the SDK send events. A read key is for the MCP server, which is coming soon."
+                                : "No keys yet. An admin of this organization can create one."}
+                        </p>
+                    ) : (
+                        <div className="flex flex-col gap-4">
+                            <Label>API keys</Label>
+                            {revokeError === undefined ? null : (
+                                <p role="alert" className="text-[13px] text-critical">
+                                    {revokeError}
+                                </p>
+                            )}
+                            <ul className="flex flex-col border-t border-line">
+                                {keys.map((key) => (
+                                    <ApiKeyRow
+                                        key={key.id}
+                                        apiKey={key}
+                                        canRevoke={role === "ADMIN"}
+                                        onRevoke={() => onRevoke(key.id)}
+                                    />
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                </Split>
+            )}
             {role === "ADMIN" ? <DeleteProject project={project} /> : null}
         </section>
     );

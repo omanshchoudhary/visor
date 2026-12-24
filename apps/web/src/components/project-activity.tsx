@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Command, Label, cx } from "@visorhq/ui";
 
 import { useNow } from "../metrics/use-now.ts";
+import type { Role } from "../api/organizations.ts";
 import { getProjectActivity } from "../api/projects.ts";
 import type { ProjectActivity as Activity } from "../api/projects.ts";
 import { KEY_ENV, envLine, middlewareSnippet, statusTone, timeAgo } from "./activity-format.ts";
@@ -133,17 +134,88 @@ function Step({ index, title, done = false, code, children }: StepProps) {
     );
 }
 
-type WaitingProps = {
+type SetupStepsProps = {
+    role: Role | undefined;
     hasIngestKey: boolean;
     revealedKey: string | undefined;
-    failed: boolean;
 };
 
-function Waiting({ hasIngestKey, revealedKey, failed }: WaitingProps) {
+function SetupSteps({ role, hasIngestKey, revealedKey }: SetupStepsProps) {
     const url = window.location.origin;
     const kw = "text-muted";
     const str = "text-accent-text";
 
+    return (
+        <ol className="flex flex-col">
+            <Step index={1} title="Create an ingest key" done={hasIngestKey}>
+                {role !== "ADMIN" ? (
+                    <p className="text-[13px] leading-[1.7] text-fg-2">
+                        {hasIngestKey
+                            ? "Ask an admin of this organization for the full key."
+                            : "An admin of this organization can create one and give it to you."}
+                    </p>
+                ) : hasIngestKey ? null : (
+                    <p className="text-[13px] leading-[1.7] text-fg-2">
+                        Use the form under <span className="text-fg">New key</span> below. Pick the
+                        ingest type, it can only write events.
+                    </p>
+                )}
+            </Step>
+            <Step
+                index={2}
+                title="Install the SDK"
+                code={<Command command="pnpm add @visorhq/node" />}
+            />
+            <Step
+                index={3}
+                title="Add Visor around your routes"
+                code={
+                    <>
+                        <CodeBlock file="src/app.ts" code={middlewareSnippet(url)}>
+                            <span className={kw}>import</span> {"{ visor }"}{" "}
+                            <span className={kw}>from</span>{" "}
+                            <span className={str}>"@visorhq/node"</span>;{"\n\n"}
+                            <span className={kw}>const</span> v = visor({"{"}
+                            {"\n"}
+                            {"    "}url: <span className={str}>"{url}"</span>,{"\n"}
+                            {"    "}key: process.env.{KEY_ENV},{"\n"}
+                            {"}"});{"\n\n"}
+                            app.use(v);{"\n\n"}
+                            <span className={kw}>{"// your routes"}</span>
+                            {"\n\n"}
+                            app.use(v.errorHandler());
+                        </CodeBlock>
+                        <CodeBlock file=".env" code={envLine(revealedKey)}>
+                            {KEY_ENV}=
+                            {revealedKey === undefined ? (
+                                <span className="text-muted">{"<your ingest key>"}</span>
+                            ) : (
+                                <span className={str}>{revealedKey}</span>
+                            )}
+                        </CodeBlock>
+                    </>
+                }
+            >
+                <p className="text-[13px] leading-[1.7] text-fg-2">
+                    <span className="text-fg">app.use(v)</span> records requests, so it goes before
+                    your routes. <span className="text-fg">v.errorHandler()</span> records errors,
+                    so it goes after them. If you have your own error handler, put Visor's just
+                    before it.
+                </p>
+            </Step>
+            <Step index={4} title="Send a request to your app">
+                <p className="text-[13px] leading-[1.7] text-fg-2">
+                    Hit any route. The SDK sends events within 5 seconds, and this page switches to
+                    live on its own.
+                </p>
+            </Step>
+        </ol>
+    );
+}
+
+type WaitingProps = SetupStepsProps & { failed: boolean };
+
+function Waiting({ role, hasIngestKey, revealedKey, failed }: WaitingProps) {
     return (
         <section
             aria-labelledby="setup-title"
@@ -160,64 +232,13 @@ function Waiting({ hasIngestKey, revealedKey, failed }: WaitingProps) {
                     {failed ? "Can't reach Visor, retrying" : "Checking every 3s"}
                 </Label>
             </div>
-            <ol className="flex flex-col">
-                <Step index={1} title="Create an ingest key" done={hasIngestKey}>
-                    {hasIngestKey ? null : (
-                        <p className="text-[13px] leading-[1.7] text-fg-2">
-                            Use the form under <span className="text-fg">New key</span> below. Pick
-                            the ingest type, it can only write events.
-                        </p>
-                    )}
-                </Step>
-                <Step
-                    index={2}
-                    title="Install the SDK"
-                    code={<Command command="pnpm add @visorhq/node" />}
-                />
-                <Step
-                    index={3}
-                    title="Add Visor around your routes"
-                    code={
-                        <>
-                            <CodeBlock file="src/app.ts" code={middlewareSnippet(url)}>
-                                <span className={kw}>import</span> {"{ visor }"}{" "}
-                                <span className={kw}>from</span>{" "}
-                                <span className={str}>"@visorhq/node"</span>;{"\n\n"}
-                                <span className={kw}>const</span> v = visor({"{"}
-                                {"\n"}
-                                {"    "}url: <span className={str}>"{url}"</span>,{"\n"}
-                                {"    "}key: process.env.{KEY_ENV},{"\n"}
-                                {"}"});{"\n\n"}
-                                app.use(v);{"\n\n"}
-                                <span className={kw}>{"// your routes"}</span>
-                                {"\n\n"}
-                                app.use(v.errorHandler());
-                            </CodeBlock>
-                            <CodeBlock file=".env" code={envLine(revealedKey)}>
-                                {KEY_ENV}=
-                                {revealedKey === undefined ? (
-                                    <span className="text-muted">{"<your ingest key>"}</span>
-                                ) : (
-                                    <span className={str}>{revealedKey}</span>
-                                )}
-                            </CodeBlock>
-                        </>
-                    }
-                >
-                    <p className="text-[13px] leading-[1.7] text-fg-2">
-                        <span className="text-fg">app.use(v)</span> records requests, so it goes
-                        before your routes. <span className="text-fg">v.errorHandler()</span>{" "}
-                        records errors, so it goes after them. If you have your own error handler,
-                        put Visor's just before it.
-                    </p>
-                </Step>
-                <Step index={4} title="Send a request to your app">
-                    <p className="text-[13px] leading-[1.7] text-fg-2">
-                        Hit any route. The SDK sends events within 5 seconds, and this page switches
-                        to live on its own.
-                    </p>
-                </Step>
-            </ol>
+            {role === "VIEWER" ? (
+                <p className="px-6 py-5 text-[13px] leading-[1.7] text-fg-2">
+                    An admin of this organization can create an ingest key and connect the app.
+                </p>
+            ) : (
+                <SetupSteps role={role} hasIngestKey={hasIngestKey} revealedKey={revealedKey} />
+            )}
         </section>
     );
 }
@@ -273,7 +294,8 @@ function Live({ lastEvent, justArrived, failed }: LiveProps) {
 type ProjectActivityProps = {
     organizationId: string;
     projectId: string;
-    hasIngestKey: boolean;
+    role: Role | undefined;
+    hasIngestKey: boolean | undefined;
     revealedKey: string | undefined;
     onFirstEvent?: () => void;
     children?: ReactNode;
@@ -282,6 +304,7 @@ type ProjectActivityProps = {
 export function ProjectActivity({
     organizationId,
     projectId,
+    role,
     hasIngestKey,
     revealedKey,
     onFirstEvent,
@@ -294,7 +317,14 @@ export function ProjectActivity({
     }
 
     if (activity.lastEvent === null) {
-        return <Waiting hasIngestKey={hasIngestKey} revealedKey={revealedKey} failed={failed} />;
+        return hasIngestKey === undefined ? null : (
+            <Waiting
+                role={role}
+                hasIngestKey={hasIngestKey}
+                revealedKey={revealedKey}
+                failed={failed}
+            />
+        );
     }
 
     return (

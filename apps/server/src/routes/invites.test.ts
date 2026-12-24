@@ -276,6 +276,27 @@ describe("DELETE /api/orgs/:organizationId/invites/:inviteId", () => {
         expect(await prisma.invite.count()).toBe(1);
     });
 
+    it("refuses a viewer who tries to invite, list or revoke", async () => {
+        const owner = await signUp("owner@example.com");
+        const viewer = await signUp("viewer@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await addMember(viewer, organizationId, "VIEWER");
+        const created = await invite(owner, organizationId, "bob@example.com");
+        const inviteId = (created.body as { id: string }).id;
+
+        const invited = await invite(viewer, organizationId, "eve@example.com", "ADMIN");
+        const listed = await request(app)
+            .get(`/api/orgs/${organizationId}/invites`)
+            .set("Authorization", `Bearer ${viewer.token}`);
+        const revoked = await revoke(viewer, organizationId, inviteId);
+
+        expect(invited.status).toBe(403);
+        expect(listed.status).toBe(403);
+        expect(revoked.status).toBe(403);
+        expect(await prisma.invite.findMany({ select: { id: true } })).toEqual([{ id: inviteId }]);
+        expect(sendMailMock).toHaveBeenCalledTimes(1);
+    });
+
     it("returns 404 for an unknown invite", async () => {
         const owner = await signUp("owner@example.com");
         const organizationId = await createOrganization(owner, "Acme");

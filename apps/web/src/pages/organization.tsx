@@ -315,26 +315,32 @@ export function OrganizationPage() {
             {projects.length === 0 ? (
                 <div className="flex flex-col gap-7">
                     <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
-                        No projects yet. A project is one API, and it gets its own ingest key.
+                        {organization.role === "VIEWER"
+                            ? "No projects yet. An admin or member of this organization can create one."
+                            : "No projects yet. A project is one API, and it gets its own ingest key."}
                     </p>
-                    <CreateProject
-                        key={organizationId}
-                        organizationId={organizationId}
-                        onCreated={onCreated}
-                    />
+                    {organization.role === "VIEWER" ? null : (
+                        <CreateProject
+                            key={organizationId}
+                            organizationId={organizationId}
+                            onCreated={onCreated}
+                        />
+                    )}
                 </div>
             ) : (
                 <Split
                     aside={
-                        <div className="flex flex-col gap-4">
-                            <Label>New project</Label>
-                            <CreateProject
-                                key={organizationId}
-                                organizationId={organizationId}
-                                onCreated={onCreated}
-                                hideLabel
-                            />
-                        </div>
+                        organization.role === "VIEWER" ? null : (
+                            <div className="flex flex-col gap-4">
+                                <Label>New project</Label>
+                                <CreateProject
+                                    key={organizationId}
+                                    organizationId={organizationId}
+                                    onCreated={onCreated}
+                                    hideLabel
+                                />
+                            </div>
+                        )
                     }
                 >
                     <div className="flex flex-col gap-4">
