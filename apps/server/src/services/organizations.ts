@@ -1,7 +1,8 @@
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import type { Role } from "../generated/prisma/client.ts";
-import { config } from "../config.ts";
+import { canSendMail, config } from "../config.ts";
+import { logger } from "../logger.ts";
 import { requireMembership } from "./access.ts";
 import { normalizeEmail, throwIfNotFound } from "./helpers.ts";
 import { sendMail } from "./mailer.ts";
@@ -260,6 +261,10 @@ export async function createInvite(
 ): Promise<OrganizationInvite> {
     await requireMembership(actorUserId, organizationId, "ADMIN");
 
+    if (!canSendMail) {
+        throw new HttpError(409, "This server can't send email, so it can't invite anyone");
+    }
+
     // same normalisation as register, so lookups match
     const email = normalizeEmail(input.email);
 
@@ -312,7 +317,8 @@ export async function createInvite(
     } catch (error) {
         // no mail, no invite, nobody holds a link to it
         await prisma.invite.delete({ where: { id: invite.id } });
-        throw error;
+        logger.error({ err: error }, "invite email failed");
+        throw new HttpError(502, "The invite email couldn't be sent. Check the mail settings");
     }
 
     return invite;

@@ -132,7 +132,10 @@ describe("POST /api/orgs/:organizationId/invites", () => {
 
         const response = await invite(owner, organizationId, "bob@example.com");
 
-        expect(response.status).toBe(500);
+        expect(response.status).toBe(502);
+        expect(response.body).toEqual({
+            error: "The invite email couldn't be sent. Check the mail settings",
+        });
         expect(await prisma.invite.count()).toBe(0);
     });
 
