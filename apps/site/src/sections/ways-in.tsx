@@ -77,8 +77,16 @@ export function WaysIn() {
                         ))}
                     </div>
                     <p className="text-[13px] leading-[1.7] text-fg-2">
-                        Postgres, the server and the dashboard, all on your machine. This compose
-                        file is for trying Visor out. A production version is coming soon.
+                        Postgres, the server and the dashboard, all on your machine. That's the
+                        quick way to try it. For a real server with HTTPS, backups and your own
+                        passwords, follow the{" "}
+                        <a
+                            href="https://github.com/omanshchoudhary/visor/blob/main/docs/self-hosting.md"
+                            className="text-fg underline underline-offset-4"
+                        >
+                            self-hosting guide
+                        </a>
+                        .
                     </p>
                 </div>
             </div>
