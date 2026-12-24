@@ -4,7 +4,7 @@ import { HttpError } from "../errors.ts";
 import { bearerToken } from "../http.ts";
 import { authenticateApiKey, markKeyUsed } from "../services/access.ts";
 
-export function authenticatedProjectId(req: Request): string {
+export function authenticatedProjectId(req: Pick<Request, "projectId">): string {
     if (!req.projectId) {
         throw new HttpError(401, "Invalid api key");
     }

@@ -154,3 +154,81 @@ describe("list_issues", () => {
         expect(await read("list_issues", { status: "resolved" })).toMatchObject({ notShown: 0 });
     });
 });
+
+describe("issue_detail", () => {
+    const own = { function: "total", file: "src/total.ts", line: 12, column: 5, app: true };
+    const library = {
+        function: "next",
+        file: "node_modules/router/index.js",
+        line: 9,
+        column: null,
+        app: false,
+    };
+    const detail = (stack: object[]) => ({
+        id: "a/b",
+        type: "TypeError",
+        message: "boom",
+        culprit: "total (src/total.ts)",
+        status: "open",
+        regressed: false,
+        rangeCount: 4,
+        totalCount: 9,
+        firstSeenAt: "2026-12-24T10:00:00.000Z",
+        lastSeenAt: "2026-12-24T11:00:00.000Z",
+        resolvedAt: null,
+        regressedAt: null,
+        firstDeploy: { version: "v2", url: null, deployedAt: "2026-12-24T09:59:00.000Z" },
+        routes: [{ method: "POST", route: "/pay", count: 4 }],
+        latest: {
+            id: "e",
+            method: "POST",
+            route: "/pay",
+            message: "boom",
+            startedAt: "2026-12-24T11:00:00.000Z",
+            stack,
+        },
+        series: [{ t: "2026-12-24T11:00:00.000Z", count: 4 }],
+        recent: [],
+    });
+
+    it("shows the app's own lines of the stack and the version", async () => {
+        const fetch = visorAnswers(detail([own, library, library]));
+        const issue = await read("issue_detail", { issueId: "a/b" });
+
+        expect(fetch.mock.calls[0]?.[0]).toBe("https://visor.test/api/read/issues/a%2Fb?range=7d");
+        expect(issue).toMatchObject({
+            errorsLast7Days: 4,
+            errorsTotal: 9,
+            firstSeenInVersion: { version: "v2" },
+            routes: [{ method: "POST", route: "/pay", count: 4 }],
+            latest: { stack: ["total (src/total.ts:12:5)"], hiddenFrames: 2 },
+        });
+        expect(issue).not.toHaveProperty("series");
+    });
+
+    it("shows library lines when the app has none in the stack", async () => {
+        visorAnswers(detail([library]));
+
+        expect(await read("issue_detail", { issueId: "b" })).toMatchObject({
+            latest: { stack: ["next (node_modules/router/index.js:9)"], hiddenFrames: 0 },
+        });
+    });
+
+    it("still answers when the stored errors are gone", async () => {
+        visorAnswers({ ...detail([]), latest: null, firstDeploy: null });
+
+        expect(await read("issue_detail", { issueId: "b" })).toMatchObject({
+            latest: null,
+            firstSeenInVersion: null,
+        });
+    });
+
+    it("passes on that a bug doesn't exist", async () => {
+        visorAnswers({ error: "Issue not found" }, 404);
+
+        expect(await call("issue_detail", { issueId: "nope" })).toEqual({
+            failed: true,
+            text: "Visor answered 404: Issue not found",
+        });
+    });
+});

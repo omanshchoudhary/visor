@@ -17,3 +17,9 @@ export const listIssues: RequestHandler = async (req, res) => {
     const list = await issues.readIssues(authenticatedProjectId(req), status, range);
     res.status(200).json(list);
 };
+
+export const getIssue: RequestHandler<{ issueId: string }> = async (req, res) => {
+    const { range } = rangeSchema.parse(req.query);
+    const issue = await issues.readIssue(authenticatedProjectId(req), req.params.issueId, range);
+    res.status(200).json(issue);
+};

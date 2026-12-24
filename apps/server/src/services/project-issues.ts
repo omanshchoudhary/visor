@@ -213,6 +213,15 @@ export async function getIssue(
 ): Promise<IssueDetail> {
     await authorize(actorUserId, organizationId, projectId);
 
+    return readIssue(projectId, issueId, range, now);
+}
+
+export async function readIssue(
+    projectId: string,
+    issueId: string,
+    range: Range,
+    now = new Date(),
+): Promise<IssueDetail> {
     const issue = await requireIssue(projectId, issueId);
     const { from, to } = windowFor(range, now);
     const [firstDeploy, series, routes, recent, latest] = await Promise.all([

@@ -184,4 +184,35 @@ describe("read routes", () => {
             issues: [],
         });
     });
+
+    it("answers one bug like the dashboard, but never another project's", async () => {
+        const mine = await bug("mine");
+        const theirs = await bug(
+            "theirs",
+            await createProject(owner, organizationId, "search-api"),
+        );
+
+        const agent = await read(`/issues/${mine}?range=7d`, readKey.key);
+
+        expect(agent.body).toMatchObject({
+            message: "mine",
+            routes: [{ method: "POST", route: "/pay", count: 1 }],
+        });
+        expect(agent.body).toEqual((await dashboard(`/issues/${mine}?range=7d`)).body);
+
+        const refused = await read(`/issues/${theirs}`, readKey.key);
+        expect(refused.status).toBe(404);
+        expect(refused.body).toEqual({ error: "Issue not found" });
+    });
+
+    it("can't change a bug", async () => {
+        const id = await bug("mine");
+        const response = await request(app)
+            .patch(`/api/read/issues/${id}`)
+            .set("Authorization", `Bearer ${readKey.key}`)
+            .send({ status: "resolved" });
+
+        expect(response.status).toBe(404);
+        expect((await prisma.issue.findUniqueOrThrow({ where: { id } })).status).toBe("OPEN");
+    });
 });
