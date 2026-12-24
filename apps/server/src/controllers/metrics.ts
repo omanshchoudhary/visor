@@ -13,7 +13,7 @@ export const rangeSchema = z.object({
     range: z.enum(metrics.RANGES).default("24h"),
 });
 
-const routeSchema = rangeSchema.extend({
+export const routeSchema = rangeSchema.extend({
     method: z.string().min(1),
     route: z.string().min(1),
 });

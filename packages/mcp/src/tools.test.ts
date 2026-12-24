@@ -232,3 +232,71 @@ describe("issue_detail", () => {
         });
     });
 });
+
+describe("route_stats", () => {
+    const stat = (route: string, requests: number, errorRate: number, p95: number) => ({
+        ...numbers,
+        method: "GET",
+        route,
+        requests,
+        errorRate,
+        p95,
+    });
+
+    async function order(sort?: string) {
+        visorAnswers([
+            stat("/busy", 1000, 0, 10),
+            stat("/failing", 200, 0.5, 20),
+            stat("/slow", 5, 1, 900),
+        ]);
+        const { routes } = (await read("route_stats", sort === undefined ? {} : { sort })) as {
+            routes: { route: string }[];
+        };
+        return routes.map((entry) => entry.route);
+    }
+
+    it("puts the routes with the most failed requests first", async () => {
+        expect(await order()).toEqual(["GET /failing", "GET /slow", "GET /busy"]);
+        expect(await order("slow")).toEqual(["GET /slow", "GET /failing", "GET /busy"]);
+        expect(await order("busy")).toEqual(["GET /busy", "GET /failing", "GET /slow"]);
+    });
+
+    it("shows twenty routes and says how many are left", async () => {
+        visorAnswers(Array.from({ length: 25 }, (_, id) => stat(`/r${id}`, 25 - id, 0, 1)));
+        const list = (await read("route_stats")) as { routes: unknown[]; notShown: number };
+
+        expect(list.routes).toHaveLength(20);
+        expect(list.notShown).toBe(5);
+    });
+
+    it("sums one route's chart into a few steps without losing a request", async () => {
+        const series = Array.from({ length: 97 }, (_, id) => ({
+            t: new Date(id * 900_000).toISOString(),
+            requests: 2,
+            errors: id === 96 ? 1 : 0,
+            p50: 1,
+            p95: id,
+        }));
+        const fetch = visorAnswers({ ...numbers, statuses: [], series, latencyBuckets: [] });
+        const detail = (await read("route_stats", { route: "POST /pay/:id" })) as {
+            route: string;
+            overTime: { requests: number; errors: number; slowestP95: number }[];
+        };
+
+        expect(fetch.mock.calls[0]?.[0]).toBe(
+            "https://visor.test/api/read/route?range=24h&method=POST&route=%2Fpay%2F%3Aid",
+        );
+        expect(detail.route).toBe("POST /pay/:id");
+        expect(detail.overTime.length).toBeLessThanOrEqual(12);
+        expect(detail.overTime.reduce((sum, step) => sum + step.requests, 0)).toBe(194);
+        expect(detail.overTime.at(-1)).toMatchObject({ errors: 1, slowestP95: 96 });
+        expect(detail).not.toHaveProperty("latencyBuckets");
+    });
+
+    it("says so when a route had no requests, instead of showing a healthy zero", async () => {
+        visorAnswers({ ...numbers, requests: 0, statuses: [], series: [] });
+
+        expect(await read("route_stats", { route: "GET /typo" })).toContain("No requests to GET");
+        expect((await call("route_stats", { route: "/typo" })).failed).toBe(true);
+    });
+});

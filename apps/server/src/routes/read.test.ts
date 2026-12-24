@@ -215,4 +215,23 @@ describe("read routes", () => {
         expect(response.status).toBe(404);
         expect((await prisma.issue.findUniqueOrThrow({ where: { id } })).status).toBe("OPEN");
     });
+
+    it("answers route numbers like the dashboard, only for its own project", async () => {
+        const otherId = await createProject(owner, organizationId, "search-api");
+        await traffic(projectId, 40, 10);
+        await traffic(otherId, 99, 99);
+
+        const list = await read("/routes?range=1h", readKey.key);
+        const detail = await read(
+            "/route?range=1h&method=GET&route=%2Forders%2F%3Aid",
+            readKey.key,
+        );
+
+        expect(list.body).toMatchObject([
+            { method: "GET", route: "/orders/:id", requests: 40, errorRate: 0.25 },
+        ]);
+        expect(list.body).toEqual((await dashboard("/metrics/routes?range=1h")).body);
+        expect(detail.body).toMatchObject({ route: "/orders/:id", requests: 40 });
+        expect((await read("/route?range=1h", readKey.key)).status).toBe(400);
+    });
 });

@@ -356,6 +356,14 @@ export async function listRouteStats(
 ): Promise<RouteStat[]> {
     await authorize(actorUserId, organizationId, projectId);
 
+    return readRouteStats(projectId, range, now);
+}
+
+export async function readRouteStats(
+    projectId: string,
+    range: Range,
+    now = new Date(),
+): Promise<RouteStat[]> {
     const rows = await collect(
         projectId,
         PLANS[range],
@@ -387,6 +395,15 @@ export async function getRouteDetail(
 ): Promise<RouteDetail> {
     await authorize(actorUserId, organizationId, projectId);
 
+    return readRouteDetail(projectId, filter, range, now);
+}
+
+export async function readRouteDetail(
+    projectId: string,
+    filter: RouteFilter,
+    range: Range,
+    now = new Date(),
+): Promise<RouteDetail> {
     const [totals, points] = await Promise.all([
         total(projectId, range, windowFor(range, now), now, filter),
         series(projectId, range, now, filter),
