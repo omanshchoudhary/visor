@@ -33,7 +33,7 @@ export function Nav() {
             </nav>
             <div className="flex items-center gap-2.5">
                 <Label className="hidden border border-line px-3 py-2 text-accent sm:inline">
-                    Pre-release
+                    Beta
                 </Label>
                 {loginUrl && (
                     <Button variant="secondary" size="sm" href={loginUrl}>
