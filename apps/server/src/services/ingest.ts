@@ -7,6 +7,7 @@ import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
 import { authenticateApiKey } from "./access.ts";
+import { isPrismaError } from "./helpers.ts";
 import { culpritOf, fingerprintOf, parseStack } from "./issues.ts";
 import type { StackFrame } from "./issues.ts";
 import { ingestRateLimiter } from "./rate-limit.ts";
@@ -291,7 +292,7 @@ export async function storeBatch(
     const late = lateMinutes(startedAts, receivedAt);
 
     // one transaction, so a failed insert never eats quota
-    const stored = await prisma.$transaction(async (tx) => {
+    const storing = prisma.$transaction(async (tx) => {
         if (limit !== undefined) {
             await consumeDailyQuota(tx, organizationId, limit, count, receivedAt);
         }
@@ -326,9 +327,16 @@ export async function storeBatch(
 
         return storedEvents + storedErrors;
     });
+    const stored = await storing.catch(async (error: unknown) => {
+        // when the project was deleted meanwhile, its key is gone too and this answers 401
+        if (isPrismaError(error, "P2003") || isPrismaError(error, "P2010")) {
+            await authenticateApiKey(key, "INGEST");
+        }
+        throw error;
+    });
 
     if (lastUsedAt === null || receivedAt - lastUsedAt.getTime() >= LAST_USED_THROTTLE_MS) {
-        await prisma.apiKey.update({
+        await prisma.apiKey.updateMany({
             where: { id: apiKeyId },
             data: { lastUsedAt: new Date(receivedAt) },
         });

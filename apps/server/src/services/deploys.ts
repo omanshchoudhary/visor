@@ -1,4 +1,5 @@
 import { prisma } from "../db.ts";
+import { HttpError } from "../errors.ts";
 import type { Deploy } from "../generated/prisma/client.ts";
 import { authenticateApiKey, requireMembership } from "./access.ts";
 import { judge, type DeployProblem, type DeployVerdict } from "./deploy-verdict.ts";
@@ -48,7 +49,9 @@ export async function recordDeploy(
 
     return prisma.$transaction(async (tx) => {
         // one at a time per project, without blocking ingest
-        await tx.$executeRaw`SELECT 1 FROM "Project" WHERE "id" = ${projectId} FOR NO KEY UPDATE`;
+        const locked = await tx.$executeRaw`
+            SELECT 1 FROM "Project" WHERE "id" = ${projectId} FOR NO KEY UPDATE`;
+        if (locked === 0) throw new HttpError(401, "Invalid api key");
 
         const latest = await tx.deploy.findFirst({
             where: { projectId },

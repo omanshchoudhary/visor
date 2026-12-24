@@ -278,6 +278,7 @@ model ErrorEvent {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   issue   Issue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
 
+  @@index([projectId])
   @@index([issueId, startedAt])
   @@index([startedAt])
 }

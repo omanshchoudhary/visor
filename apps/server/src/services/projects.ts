@@ -139,6 +139,7 @@ export async function updateProject(
     }
 }
 
+// ingest waits while the project row is being deleted, so keys and big tables go first
 export async function deleteProject(
     actorUserId: string,
     organizationId: string,
@@ -146,6 +147,17 @@ export async function deleteProject(
 ): Promise<void> {
     await requireMembership(actorUserId, organizationId, "ADMIN");
     await requireProject(organizationId, projectId);
+
+    await prisma.apiKey.updateMany({
+        where: { projectId, revokedAt: null },
+        data: { revokedAt: new Date() },
+    });
+
+    await prisma.event.deleteMany({ where: { projectId } });
+    await prisma.errorEvent.deleteMany({ where: { projectId } });
+    await prisma.routeMinute.deleteMany({ where: { projectId } });
+    await prisma.routeHour.deleteMany({ where: { projectId } });
+    await prisma.routeDay.deleteMany({ where: { projectId } });
 
     try {
         await prisma.project.delete({ where: { id: projectId } });

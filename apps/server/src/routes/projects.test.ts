@@ -1,10 +1,21 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { EVENT_CONTRACT_VERSION } from "@visorhq/contract";
+
 import { app } from "../app.ts";
 import { prisma } from "../db.ts";
-import { addMember, createOrganization, createProject, signUp } from "../test/api.ts";
+import type { Prisma } from "../generated/prisma/client.ts";
+import {
+    addMember,
+    createApiKey,
+    createOrganization,
+    createProject,
+    signUp,
+    type Account,
+} from "../test/api.ts";
 import { resetDatabase } from "../test/database.ts";
 
 describe("project routes", () => {
@@ -169,6 +180,281 @@ describe("project routes", () => {
         const response = await request(app).get(`/api/orgs/${organizationId}/projects`);
 
         expect(response.status).toBe(401);
+    });
+
+    describe("deleting", () => {
+        let owner: Account;
+        let organizationId: string;
+        let projectId: string;
+        let key: string;
+
+        beforeEach(async () => {
+            owner = await signUp("owner@example.com");
+            organizationId = await createOrganization(owner, "Acme");
+            projectId = await createProject(owner, organizationId, "checkout-api");
+            key = (await createApiKey(owner, organizationId, projectId)).key;
+        });
+
+        function remove(account: Account, throughOrganizationId = organizationId) {
+            return request(app)
+                .delete(`/api/orgs/${throughOrganizationId}/projects/${projectId}`)
+                .set("Authorization", `Bearer ${account.token}`);
+        }
+
+        function send(apiKey: string, { errorsOnly = false } = {}) {
+            const at = { id: randomUUID(), method: "GET", startedAt: Date.now() };
+
+            return request(app)
+                .post("/api/ingest")
+                .set("Authorization", `Bearer ${apiKey}`)
+                .send({
+                    version: EVENT_CONTRACT_VERSION,
+                    events: errorsOnly
+                        ? []
+                        : [{ ...at, route: "/users/:id", statusCode: 200, durationUs: 1000 }],
+                    errors: errorsOnly
+                        ? [{ ...at, route: "/users/:id", type: "Error", message: "no", stack: "" }]
+                        : [],
+                });
+        }
+
+        // one row at least in every table that belongs to a project
+        async function fill(id: string, userId: string): Promise<void> {
+            const at = new Date();
+            const issueId = randomUUID();
+            const request = { projectId: id, route: "/users/:id", method: "GET" };
+            const metrics = {
+                ...request,
+                requests: 1,
+                clientErrors: 0,
+                serverErrors: 0,
+                durationSumUs: 1000n,
+                durationMaxUs: 1000,
+                latency: [1],
+            };
+
+            await prisma.event.create({
+                data: {
+                    ...request,
+                    id: randomUUID(),
+                    statusCode: 200,
+                    durationUs: 1000,
+                    startedAt: at,
+                },
+            });
+            await prisma.routeMinute.create({ data: { ...metrics, minute: at } });
+            await prisma.routeHour.create({ data: { ...metrics, hour: at } });
+            await prisma.routeDay.create({ data: { ...metrics, day: at } });
+            await prisma.issue.create({
+                data: {
+                    id: issueId,
+                    projectId: id,
+                    fingerprint: "same in both",
+                    type: "Error",
+                    message: "no",
+                    culprit: "src/users.ts",
+                    firstSeenAt: at,
+                    lastSeenAt: at,
+                },
+            });
+            await prisma.errorEvent.create({
+                data: {
+                    ...request,
+                    id: randomUUID(),
+                    issueId,
+                    type: "Error",
+                    message: "no",
+                    stack: [],
+                    startedAt: at,
+                },
+            });
+            await prisma.deploy.create({ data: { projectId: id, version: "v1", deployedAt: at } });
+            await prisma.alert.create({
+                data: {
+                    projectId: id,
+                    kind: "SLOW",
+                    startedAt: at,
+                    messages: { create: { phase: "START", channel: "SLACK", nextAttemptAt: at } },
+                },
+            });
+            await prisma.alertEmail.create({ data: { projectId: id, userId } });
+            await prisma.slackConnection.create({
+                data: { projectId: id, encryptedUrl: "x", ending: "x" },
+            });
+        }
+
+        async function rowsOf(id: string): Promise<Record<string, number>> {
+            const tables = await prisma.$queryRaw<{ name: string }[]>`
+                SELECT table_name::text AS name FROM information_schema.columns
+                WHERE table_schema = 'public' AND column_name = 'projectId'
+            `;
+            const rows: Record<string, number> = {
+                AlertMessage: await prisma.alertMessage.count({
+                    where: { alert: { projectId: id } },
+                }),
+            };
+
+            for (const { name } of tables) {
+                const [found] = await prisma.$queryRawUnsafe<{ count: number }[]>(
+                    `SELECT count(*)::int AS count FROM "${name}" WHERE "projectId" = $1`,
+                    id,
+                );
+                rows[name] = found?.count ?? 0;
+            }
+
+            return rows;
+        }
+
+        async function untilWaitingForLock(): Promise<void> {
+            for (let attempt = 0; attempt < 200; attempt += 1) {
+                const [found] = await prisma.$queryRaw<{ count: number }[]>`
+                    SELECT count(*)::int AS count FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock'
+                `;
+                if (found !== undefined && found.count > 0) return;
+                await sleep(10);
+            }
+
+            throw new Error("Nothing waited for a lock");
+        }
+
+        // runs the call against a project row held by another transaction
+        async function whileHolding<T>(
+            hold: (tx: Prisma.TransactionClient) => Promise<unknown>,
+            call: () => PromiseLike<T>,
+            check?: () => Promise<void>,
+        ): Promise<T> {
+            const { pending } = await prisma.$transaction(async (tx) => {
+                await hold(tx);
+                const pending = Promise.resolve(call());
+                await untilWaitingForLock();
+                await check?.();
+
+                return { pending };
+            });
+
+            return pending;
+        }
+
+        it("refuses viewers and members and changes nothing", async () => {
+            await fill(projectId, owner.userId);
+            const before = await rowsOf(projectId);
+
+            for (const role of ["VIEWER", "MEMBER"] as const) {
+                const account = await signUp(`${role.toLowerCase()}@example.com`);
+                await addMember(account, organizationId, role);
+
+                const response = await remove(account);
+
+                expect(response.status).toBe(403);
+                expect(response.body).toEqual({ error: "Forbidden" });
+            }
+            expect(await rowsOf(projectId)).toEqual(before);
+            expect((await send(key)).status).toBe(202);
+        });
+
+        it("lets an admin who did not create the project delete it", async () => {
+            const admin = await signUp("admin@example.com");
+            await addMember(admin, organizationId, "ADMIN");
+
+            expect((await remove(admin)).status).toBe(204);
+            expect(await prisma.project.count()).toBe(0);
+        });
+
+        it("hides another organization's project and changes nothing", async () => {
+            const stranger = await signUp("stranger@example.com");
+            const strangerOrganizationId = await createOrganization(stranger, "Initech");
+            await fill(projectId, owner.userId);
+            const before = await rowsOf(projectId);
+
+            const throughOwn = await remove(stranger, strangerOrganizationId);
+            const throughOther = await remove(stranger);
+
+            expect(throughOwn.status).toBe(404);
+            expect(throughOwn.body).toEqual({ error: "Project not found" });
+            expect(throughOther.status).toBe(404);
+            expect(throughOther.body).toEqual({ error: "Organization not found" });
+            expect(await rowsOf(projectId)).toEqual(before);
+            expect((await send(key)).status).toBe(202);
+        });
+
+        it("leaves nothing behind and does not touch the project next to it", async () => {
+            const neighbourId = await createProject(owner, organizationId, "search-api");
+            const neighbour = await createApiKey(owner, organizationId, neighbourId);
+            await fill(projectId, owner.userId);
+            await fill(neighbourId, owner.userId);
+            const before = await rowsOf(neighbourId);
+            // a table left empty here would pass without being checked
+            expect(Object.values(before)).not.toContain(0);
+            expect(await rowsOf(projectId)).toEqual(before);
+
+            expect((await remove(owner)).status).toBe(204);
+
+            expect(Object.values(await rowsOf(projectId)).filter((count) => count > 0)).toEqual([]);
+            expect(await rowsOf(neighbourId)).toEqual(before);
+            expect((await send(key)).status).toBe(401);
+            expect((await send(neighbour.key)).status).toBe(202);
+        });
+
+        it("refuses the keys and clears the big tables before it locks the project", async () => {
+            await fill(projectId, owner.userId);
+
+            const response = await whileHolding(
+                (tx) => tx.$executeRaw`SELECT 1 FROM "Project" FOR KEY SHARE`,
+                () => remove(owner),
+                async () => {
+                    const { Event, ErrorEvent, RouteMinute, RouteHour, RouteDay } =
+                        await rowsOf(projectId);
+
+                    expect({ Event, ErrorEvent, RouteMinute, RouteHour, RouteDay }).toEqual({
+                        Event: 0,
+                        ErrorEvent: 0,
+                        RouteMinute: 0,
+                        RouteHour: 0,
+                        RouteDay: 0,
+                    });
+                    expect((await send(key)).status).toBe(401);
+                },
+            );
+
+            expect(response.status).toBe(204);
+        });
+
+        it("refuses what was on its way in when the project went away", async () => {
+            const calls = [
+                () => send(key),
+                () => send(key, { errorsOnly: true }),
+                () =>
+                    request(app)
+                        .post("/api/deploys")
+                        .set("Authorization", `Bearer ${key}`)
+                        .send({ version: "v2" }),
+            ];
+
+            for (const [index, call] of calls.entries()) {
+                const id = await createProject(owner, organizationId, `gone-${index}`);
+                key = (await createApiKey(owner, organizationId, id)).key;
+
+                const response = await whileHolding(
+                    (tx) => tx.project.delete({ where: { id } }),
+                    call,
+                );
+
+                expect(response.status).toBe(401);
+                expect(response.body).toEqual({ error: "Invalid api key" });
+                expect(Object.values(await rowsOf(id)).filter((count) => count > 0)).toEqual([]);
+            }
+        });
+
+        it("accepts a batch whose key goes away right after it was stored", async () => {
+            const response = await whileHolding(
+                (tx) => tx.apiKey.deleteMany({ where: { projectId } }),
+                () => send(key),
+            );
+
+            expect(response.status).toBe(202);
+            expect(await prisma.event.count()).toBe(1);
+        });
     });
 
     describe("activity", () => {
