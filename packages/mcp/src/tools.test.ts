@@ -330,3 +330,30 @@ describe("recent_deploys", () => {
         });
     });
 });
+
+describe("alerts", () => {
+    it("keeps a long running alert apart from the ones that ended", async () => {
+        const alert = (id: number, endedAt: string | null) => ({
+            id: `alert-${id}`,
+            kind: "ERROR_RATE",
+            startedAt: `2026-12-24T10:${String(59 - id)}:00.000Z`,
+            endedAt,
+            value: 0.4,
+            threshold: 0.05,
+            windowMinutes: 5,
+            issueCount: null,
+            issues: [],
+        });
+        visorAnswers([
+            ...Array.from({ length: 15 }, (_, id) => alert(id, "2026-12-24T11:00:00.000Z")),
+            alert(20, null),
+        ]);
+        const { firing, ended } = (await read("alerts")) as {
+            firing: { startedAt: string }[];
+            ended: unknown[];
+        };
+
+        expect(firing.map((entry) => entry.startedAt)).toEqual(["2026-12-24T10:39:00.000Z"]);
+        expect(ended).toHaveLength(10);
+    });
+});

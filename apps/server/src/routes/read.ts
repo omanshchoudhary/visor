@@ -4,6 +4,7 @@ import {
     getIssue,
     getOverview,
     getRouteDetail,
+    listAlerts,
     listDeploys,
     listIssues,
     listRouteStats,
@@ -17,3 +18,4 @@ readRouter.get("/issues/:issueId", getIssue);
 readRouter.get("/routes", listRouteStats);
 readRouter.get("/route", getRouteDetail);
 readRouter.get("/deploys", listDeploys);
+readRouter.get("/alerts", listAlerts);

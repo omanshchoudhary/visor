@@ -94,6 +94,10 @@ export async function listAlerts(
     await requireMembership(actorUserId, organizationId, "VIEWER");
     await requireProject(organizationId, projectId);
 
+    return readAlerts(projectId);
+}
+
+export async function readAlerts(projectId: string): Promise<AlertHistoryItem[]> {
     const alerts = await prisma.alert.findMany({
         where: { projectId },
         orderBy: [{ startedAt: "desc" }, { id: "asc" }],

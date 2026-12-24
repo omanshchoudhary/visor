@@ -250,4 +250,22 @@ describe("read routes", () => {
         expect(agent.body).toMatchObject([{ version: "v2", verdict: "UNKNOWN" }]);
         expect(agent.body).toEqual((await dashboard("/deploys")).body);
     });
+
+    it("lists the same alerts as the dashboard, without slack or email settings", async () => {
+        const otherId = await createProject(owner, organizationId, "search-api");
+        const alert = { kind: "ERROR_RATE" as const, startedAt: new Date(), value: 0.4 };
+        await prisma.alert.createMany({
+            data: [
+                { ...alert, projectId },
+                { ...alert, projectId: otherId, value: 0.9 },
+            ],
+        });
+
+        const agent = await read("/alerts", readKey.key);
+
+        expect(agent.body).toMatchObject([{ kind: "ERROR_RATE", value: 0.4, endedAt: null }]);
+        expect(agent.body).toHaveLength(1);
+        expect(agent.body).toEqual((await dashboard("/alerts/history")).body);
+        expect(JSON.stringify(agent.body)).not.toMatch(/slack|email/i);
+    });
 });
