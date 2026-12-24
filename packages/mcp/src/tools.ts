@@ -8,6 +8,20 @@ const rangeInput = z
     .default("24h")
     .describe("How far back to look");
 
+const summary = z.object({
+    requests: z.number(),
+    errorRate: z.number(),
+    p50: z.number(),
+    p95: z.number(),
+    p99: z.number(),
+});
+
+const overviewAnswer = summary.extend({ previous: summary });
+
+function answer(value: unknown) {
+    return { content: [{ type: "text" as const, text: JSON.stringify(value) }] };
+}
+
 export function addTools(server: McpServer, visor: Visor): void {
     server.registerTool(
         "project_health",
@@ -22,8 +36,7 @@ export function addTools(server: McpServer, visor: Visor): void {
             annotations: { readOnlyHint: true },
         },
         async ({ range }) => {
-            const overview = await askVisor(visor, `/overview?range=${range}`);
-            return { content: [{ type: "text", text: JSON.stringify(overview) }] };
+            return answer(await askVisor(visor, `/overview?range=${range}`, overviewAnswer));
         },
     );
 }
