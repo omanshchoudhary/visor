@@ -2,7 +2,7 @@
 
 Open-source, self-hostable API monitoring for Node and Express. It records every request, shows what is slow, groups errors by the bug behind them, and messages you when something breaks.
 
-> **Early development.** The SDK is on npm as [`@visorhq/node`](https://www.npmjs.com/package/@visorhq/node). There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, its data may be wiped, and it can't send email, so its alerts only go to Slack. The MCP server is planned and not built yet.
+> **Beta.** The SDK is on npm as [`@visorhq/node`](https://www.npmjs.com/package/@visorhq/node) and the MCP server as [`@visorhq/mcp`](https://www.npmjs.com/package/@visorhq/mcp). There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, its data may be wiped, and it can't send email, so its alerts only go to Slack.
 
 ## Architecture
 
@@ -15,10 +15,10 @@ your express app ──▶ visor sdk ──▶ batch ──▶ ingest api ──
                               dashboard ◀── query api ──────────┤
                               (session)           ▲             │
                                                   └── mcp ──────┘
-                                              (planned, read key)
+                                                  (read key)
 ```
 
-The SDK runs inside your app and records how each request finished. Batches reach the ingest API with a write-only key. Postgres is the whole storage layer. The same data is read back by a dashboard over a login session, and will be read by the planned MCP server over a read-only key.
+The SDK runs inside your app and records how each request finished. Batches reach the ingest API with a write-only key. Postgres is the whole storage layer. The same data is read back by a dashboard over a login session, and by the MCP server over a read-only key.
 
 ## Using the SDK
 
@@ -102,6 +102,27 @@ You can also send it yourself. It takes one request with the project's ingest ke
 
 A deploy is flagged when the error rate at least doubles, rises by a point or more and at least 5 requests failed, or when p95 grows by half and by 100 ms or more. Both sides need at least 20 requests. It goes by timing alone, so treat a flag as a strong hint, not proof.
 
+## Your coding agent
+
+The MCP server lets a coding agent read a project: what is failing, the stack trace behind it, slow routes, deploys and alerts. It can't change anything. Create a **Read** key on the project page and add this to your agent's MCP settings:
+
+```json
+{
+  "mcpServers": {
+    "visor": {
+      "command": "npx",
+      "args": ["-y", "@visorhq/mcp"],
+      "env": {
+        "VISOR_URL": "https://visorhq-app.vercel.app",
+        "VISOR_READ_KEY": "your read key"
+      }
+    }
+  }
+}
+```
+
+Then open your agent in your project and ask "is anything failing in production?". The tools are listed in the [package guide](packages/mcp/README.md).
+
 ## Why Visor
 
 |                       | Logs and grep             | Hosted APM suite               | Visor                          |
@@ -109,7 +130,7 @@ A deploy is flagged when the error rate at least doubles, rises by a point or mo
 | Setup                 | Already there             | Agent, config, onboarding call | Two lines around your routes   |
 | When something breaks | A line, if you logged it  | Traces and dashboards          | The route and the stack        |
 | Who owns the data     | You                       | The vendor                     | You                            |
-| Your coding agent     | Pastes from your terminal | Sometimes, through a plugin    | Read-only MCP (planned)        |
+| Your coding agent     | Pastes from your terminal | Sometimes, through a plugin    | Read-only MCP                  |
 | Cost                  | Your time                 | Per host or per seat           | Free, open source              |
 
 ## Running it locally
@@ -170,7 +191,7 @@ Latency is stored as a histogram of 17 bands that double in width, so p50, p95 a
 | `apps/site` | The landing page |
 | `packages/sdk` | `@visorhq/node`, the SDK that runs inside your app |
 | `packages/contract` | The versioned event shape shared by SDK and server |
-| `packages/mcp` | The MCP server (planned) |
+| `packages/mcp` | The MCP server, `@visorhq/mcp` |
 | `packages/ui` | Shared design system |
 
 ## Contributing
