@@ -2,7 +2,7 @@
 
 Open-source, self-hostable API monitoring for Node and Express. It records every request, shows what is slow, groups errors by the bug behind them, and messages you when something breaks.
 
-> **Early development.** The SDK is on npm as [`@visorhq/node`](https://www.npmjs.com/package/@visorhq/node). There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, its data may be wiped, and it can't send email, so its alerts only go to Slack. Deploy tracking and the MCP server are planned and not built yet.
+> **Early development.** The SDK is on npm as [`@visorhq/node`](https://www.npmjs.com/package/@visorhq/node). There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, its data may be wiped, and it can't send email, so its alerts only go to Slack. The MCP server is planned and not built yet.
 
 ## Architecture
 
@@ -76,6 +76,28 @@ Change the numbers or switch a rule off on the project's Alerts page. The first 
 - **Email:** each member turns it on for themselves. It needs a mail server, set with `SMTP_HOST`.
 
 Links in alerts point to `APP_URL`, so set it to your dashboard's address. A message that can't be delivered is tried again for about half an hour. In rare cases, such as a crash right after sending, one can arrive twice.
+
+## Deploys
+
+Tell Visor when a new version goes live, and it compares the 30 minutes before with the 30 minutes after. The Deploys page flags a deploy that brought more errors or slower responses, the charts mark each deploy, and every issue shows the version it was first seen in.
+
+It takes one request with the project's ingest key. In GitHub Actions, add this step after the one that deploys, with the key saved as a [repository secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets):
+
+```yaml
+- name: Tell Visor about the deploy
+  continue-on-error: true
+  env:
+    VISOR_INGEST_KEY: ${{ secrets.VISOR_INGEST_KEY }}
+  run: |
+    curl -sSf --max-time 90 "https://your-visor.example.com/api/deploys" \
+      -H "Authorization: Bearer $VISOR_INGEST_KEY" \
+      -H "Content-Type: application/json" \
+      -d "{\"version\":\"$GITHUB_SHA\",\"url\":\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA\"}"
+```
+
+If your host deploys by itself, send the same request once when your app starts. The Deploys page has that snippet too. `url` is optional, and sending the same version twice in a row counts once.
+
+A deploy is flagged when the error rate at least doubles, rises by a point or more and at least 5 requests failed, or when p95 grows by half and by 100 ms or more. Both sides need at least 20 requests. It goes by timing alone, so treat a flag as a strong hint, not proof.
 
 ## Why Visor
 

@@ -2,7 +2,7 @@ import { Label, SectionHeader } from "@visorhq/ui";
 
 import { reveal } from "../reveal.ts";
 
-const SOON = ["Deploys", "MCP"];
+const SOON = ["MCP"];
 
 const rows = [
     [
