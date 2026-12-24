@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { app } from "../app.ts";
 import { prisma } from "../db.ts";
+import { readRateLimiter } from "../services/rate-limit.ts";
 import { BAND_COUNT, bandFor, floorToMinute } from "../services/rollup.ts";
 import {
     createApiKey,
@@ -267,5 +268,16 @@ describe("read routes", () => {
         expect(agent.body).toHaveLength(1);
         expect(agent.body).toEqual((await dashboard("/alerts/history")).body);
         expect(JSON.stringify(agent.body)).not.toMatch(/slack|email/i);
+    });
+
+    it("limits how often one key can ask, without slowing down the others", async () => {
+        const other = await createApiKey(owner, organizationId, projectId, "READ");
+        readRateLimiter.consume(readKey.id, 60);
+
+        const refused = await read("/overview", readKey.key);
+
+        expect(refused.status).toBe(429);
+        expect(refused.headers["retry-after"]).toBe("1");
+        expect((await read("/overview", other.key)).status).toBe(200);
     });
 });

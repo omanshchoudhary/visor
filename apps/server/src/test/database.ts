@@ -4,6 +4,7 @@ import {
     deployRateLimiter,
     inviteRateLimiter,
     loginRateLimiter,
+    readRateLimiter,
     signUpRateLimiter,
     testAlertRateLimiter,
 } from "../services/rate-limit.ts";
@@ -14,6 +15,7 @@ export async function resetDatabase(): Promise<void> {
         deployRateLimiter,
         inviteRateLimiter,
         loginRateLimiter,
+        readRateLimiter,
         signUpRateLimiter,
         testAlertRateLimiter,
     ]) {

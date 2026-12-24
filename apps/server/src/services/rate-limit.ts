@@ -109,6 +109,13 @@ export const deployRateLimiter = createRateLimiter({
     message: "Too many deploys. Try again in a minute.",
 });
 
+// per key, an agent asks a few times per question
+export const readRateLimiter = createRateLimiter({
+    capacity: 60,
+    refillPerSecond: 1,
+    message: "Too many requests with this key. Try again in a minute.",
+});
+
 // per project, the button is only there to try a connection
 export const testAlertRateLimiter = createRateLimiter({
     capacity: 5,
