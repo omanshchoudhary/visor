@@ -41,6 +41,16 @@ describe("parseStack", () => {
             frame: frame(),
         },
         {
+            line: "    at JSON.parse (<anonymous>)",
+            frame: frame({
+                function: "JSON.parse",
+                file: "<anonymous>",
+                line: null,
+                column: null,
+                app: false,
+            }),
+        },
+        {
             line: "    at charge (native)",
             frame: frame({ file: "native", line: null, column: null, app: false }),
         },
@@ -88,24 +98,32 @@ describe("parseStack", () => {
     });
 });
 
+function fingerprint(
+    type: string,
+    message: string,
+    frames: StackFrame[],
+    method = "GET",
+    route = "/checkout",
+): string {
+    return fingerprintOf(type, message, frames, method, route);
+}
+
 describe("fingerprintOf", () => {
     it("ignores line and column numbers", () => {
         const left = [frame({ line: 10, column: 4 }), frame({ line: 1, column: 1, app: false })];
         const right = [frame({ line: 80, column: 12 }), frame({ line: 9, column: 3, app: false })];
 
-        expect(fingerprintOf("TypeError", "nope", left)).toBe(
-            fingerprintOf("TypeError", "nope", right),
+        expect(fingerprint("TypeError", "nope", left)).toBe(
+            fingerprint("TypeError", "nope", right),
         );
     });
 
     it("changes when the type or the top app frame changes", () => {
-        const base = fingerprintOf("TypeError", "nope", [frame()]);
+        const base = fingerprint("TypeError", "nope", [frame()]);
 
-        expect(fingerprintOf("Error", "nope", [frame()])).not.toBe(base);
-        expect(fingerprintOf("TypeError", "nope", [frame({ function: "refund" })])).not.toBe(base);
-        expect(fingerprintOf("TypeError", "nope", [frame({ file: "src/refund.ts" })])).not.toBe(
-            base,
-        );
+        expect(fingerprint("Error", "nope", [frame()])).not.toBe(base);
+        expect(fingerprint("TypeError", "nope", [frame({ function: "refund" })])).not.toBe(base);
+        expect(fingerprint("TypeError", "nope", [frame({ file: "src/refund.ts" })])).not.toBe(base);
     });
 
     it("ignores library frames once an app frame is present", () => {
@@ -122,12 +140,12 @@ describe("fingerprintOf", () => {
             file: "node_modules/other/index.js",
             app: false,
         });
-        const base = fingerprintOf("TypeError", "nope", appFrames);
+        const base = fingerprint("TypeError", "nope", appFrames);
 
-        expect(fingerprintOf("TypeError", "nope", [...appFrames, library])).toBe(base);
-        expect(fingerprintOf("TypeError", "nope", [...appFrames, other])).toBe(base);
-        expect(fingerprintOf("TypeError", "nope", [frame(), library])).toBe(
-            fingerprintOf("TypeError", "nope", [frame(), other]),
+        expect(fingerprint("TypeError", "nope", [...appFrames, library])).toBe(base);
+        expect(fingerprint("TypeError", "nope", [...appFrames, other])).toBe(base);
+        expect(fingerprint("TypeError", "nope", [frame(), library])).toBe(
+            fingerprint("TypeError", "nope", [frame(), other]),
         );
     });
 
@@ -145,27 +163,62 @@ describe("fingerprintOf", () => {
             frame({ function: name, file: "node_modules/lib/index.js", app: false }),
         );
 
-        expect(fingerprintOf("TypeError", "nope", [library])).toBe(
-            fingerprintOf("TypeError", "nope", [moved]),
+        expect(fingerprint("TypeError", "nope", [library])).toBe(
+            fingerprint("TypeError", "nope", [moved]),
         );
-        expect(fingerprintOf("TypeError", "nope", [library])).not.toBe(
-            fingerprintOf("TypeError", "nope", [other]),
+        expect(fingerprint("TypeError", "nope", [library])).not.toBe(
+            fingerprint("TypeError", "nope", [other]),
         );
-        expect(fingerprintOf("TypeError", "nope", topFive)).toBe(
-            fingerprintOf("TypeError", "nope", [...topFive, other]),
+        expect(fingerprint("TypeError", "nope", topFive)).toBe(
+            fingerprint("TypeError", "nope", [...topFive, other]),
         );
     });
 
     it("normalises a message when the stack has no frames", () => {
-        const user = fingerprintOf("Error", "User 42 not found", []);
+        const user = fingerprint("Error", "User 42 not found", []);
 
-        expect(fingerprintOf("Error", "User 97 not found", [])).toBe(user);
-        expect(fingerprintOf("Error", "missing 550e8400-e29b-41d4-a716-446655440000", [])).toBe(
-            fingerprintOf("Error", "missing 11111111-2222-3333-4444-555555555555", []),
+        expect(fingerprint("Error", "User 97 not found", [])).toBe(user);
+        expect(fingerprint("Error", "missing 550e8400-e29b-41d4-a716-446655440000", [])).toBe(
+            fingerprint("Error", "missing 11111111-2222-3333-4444-555555555555", []),
         );
-        expect(fingerprintOf("Error", "ptr 0xabc", [])).toBe(
-            fingerprintOf("Error", "ptr 0xDEF", []),
-        );
+        expect(fingerprint("Error", "ptr 0xabc", [])).toBe(fingerprint("Error", "ptr 0xDEF", []));
+    });
+
+    describe("in functions without a name", () => {
+        const unnamed = (file = "src/server.ts") => frame({ function: "<anonymous>", file });
+        const named = (name: string, file: string) => frame({ function: name, file });
+        const on = (route: string, frames: StackFrame[], method = "GET") =>
+            fingerprint("TypeError", "nope", frames, method, route);
+
+        it("tells routes in the same file apart", () => {
+            const cart = on("/cart/:id/total", [unnamed()]);
+
+            expect(on("/coupons/:code", [unnamed()])).not.toBe(cart);
+            expect(on("/cart/:id/total", [unnamed()], "POST")).not.toBe(cart);
+            expect(on("/cart/:id/total", [unnamed()])).toBe(cart);
+        });
+
+        it("still tells them apart behind a named wrapper from another file", () => {
+            const wrapped = [unnamed(), named("asyncHandler", "src/async-handler.ts")];
+
+            expect(on("/a", wrapped)).not.toBe(on("/b", wrapped));
+        });
+
+        it("keeps a shared named function as one bug on every route", () => {
+            const shared = [named("getTotal", "src/cart.ts"), unnamed()];
+            const callback = [unnamed("src/cart.ts"), ...shared];
+
+            expect(on("/a", shared)).toBe(on("/b", shared));
+            expect(on("/a", callback)).toBe(on("/b", callback));
+        });
+
+        it("keeps a library error as one bug on every route", () => {
+            const library = [
+                frame({ function: "<anonymous>", file: "node_modules/lib/index.js", app: false }),
+            ];
+
+            expect(on("/a", library)).toBe(on("/b", library));
+        });
     });
 });
 

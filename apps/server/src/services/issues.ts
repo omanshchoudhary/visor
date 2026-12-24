@@ -10,9 +10,11 @@ export type StackFrame = {
 
 const FRAME_LINE = /^\s*at\s+(.*)$/;
 const AS_ALIAS = /\s+\[as [^\]]+\]/;
+const UNNAMED = "<anonymous>";
 
 function isAppFile(file: string): boolean {
-    if (file.length === 0 || file === "native") return false;
+    // built-ins like JSON.parse have no file
+    if (file.length === 0 || file === "native" || file === UNNAMED) return false;
     if (file.startsWith("/")) return false;
     if (/^[A-Za-z]:[\\/]/.test(file)) return false;
     if (file.startsWith("node:") || file.startsWith("file:") || file.startsWith("internal/")) {
@@ -78,7 +80,7 @@ function parseFrame(rest: string): StackFrame {
     }
 
     functionName = functionName.replace(AS_ALIAS, "").trim();
-    if (functionName.length === 0) functionName = "<anonymous>";
+    if (functionName.length === 0) functionName = UNNAMED;
 
     const { file, line, column } = parseLocation(location);
 
@@ -109,7 +111,21 @@ function frameKey(frame: StackFrame): string {
     return `${frame.function}@${frame.file}`;
 }
 
-export function fingerprintOf(type: string, message: string, frames: StackFrame[]): string {
+// handlers written inside app.get() have no name, so in one file they all look the same
+function brokeInUnnamedCode(frames: StackFrame[]): boolean {
+    const [top] = frames;
+    if (top === undefined || !top.app) return false;
+
+    return !frames.some((frame) => frame.file === top.file && !frame.function.endsWith(UNNAMED));
+}
+
+export function fingerprintOf(
+    type: string,
+    message: string,
+    frames: StackFrame[],
+    method: string,
+    route: string,
+): string {
     const appFrames = frames.filter((frame) => frame.app);
     const chosen = (appFrames.length > 0 ? appFrames : frames).slice(0, 5);
     const parts = [type];
@@ -119,6 +135,7 @@ export function fingerprintOf(type: string, message: string, frames: StackFrame[
     } else {
         for (const frame of chosen) parts.push(frameKey(frame));
     }
+    if (brokeInUnnamedCode(chosen)) parts.push(`${method} ${route}`);
 
     return createHash("sha256").update(parts.join("\n")).digest("hex");
 }

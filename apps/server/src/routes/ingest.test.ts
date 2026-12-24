@@ -545,6 +545,26 @@ describe("POST /api/ingest", () => {
         expect(await prisma.errorEvent.count()).toBe(2);
     });
 
+    it("keeps two broken routes apart when their handlers have no name", async () => {
+        const { key } = await setUpProject();
+        const stack = "TypeError: nope\n    at src/server.ts:10:4";
+
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ route: "/cart/:id/total", stack }),
+        ]);
+        await prisma.issue.updateMany({ data: { alertDue: null } });
+        await send(key, [], EVENT_CONTRACT_VERSION, undefined, [
+            errorEvent({ route: "/cart/:id/total", stack }),
+            errorEvent({ route: "/coupons/:code", stack }),
+        ]);
+        const issues = await prisma.issue.findMany({ orderBy: { count: "desc" } });
+
+        expect(issues.map((issue) => [issue.count, issue.alertDue])).toEqual([
+            [2, null],
+            [1, "NEW_ISSUE"],
+        ]);
+    });
+
     it("groups the same fingerprint across batches", async () => {
         const { key } = await setUpProject();
         const earlier = Date.now() - 8_000;

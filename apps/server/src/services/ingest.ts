@@ -179,7 +179,13 @@ async function storeErrors(
         return {
             event: sanitizedEvent,
             frames,
-            fingerprint: fingerprintOf(sanitizedEvent.type, sanitizedEvent.message, frames),
+            fingerprint: fingerprintOf(
+                sanitizedEvent.type,
+                sanitizedEvent.message,
+                frames,
+                sanitizedEvent.method,
+                sanitizedEvent.route,
+            ),
             startedAt: trustedStartedAt(event.startedAt + offset, receivedAt),
         };
     });
