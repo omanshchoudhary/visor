@@ -58,13 +58,19 @@ export function AcceptInvite() {
                     </h1>
                     <p className="text-sm leading-[1.75] text-fg-2">
                         {token === null
-                            ? "This invitation link is missing its token."
-                            : "Accept this invitation to join the organization."}
+                            ? "This invite link is incomplete. Open the link in your email again."
+                            : "Accept this invite to join the organization."}
                     </p>
                 </div>
                 {error === undefined ? null : (
                     <p role="alert" className="text-[13px] text-critical">
                         {error}
+                        <Link
+                            to="/"
+                            className="mt-1.5 block w-fit text-fg underline underline-offset-4"
+                        >
+                            Back to Visor
+                        </Link>
                     </p>
                 )}
                 {token === null ? (

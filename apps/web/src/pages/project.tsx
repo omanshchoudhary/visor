@@ -301,7 +301,7 @@ function ProjectPageContent({
     }
 
     if (project === undefined || keys === undefined) {
-        return <Spinner label="Loading keys..." />;
+        return <Spinner label="Loading project..." />;
     }
 
     return (
@@ -313,7 +313,7 @@ function ProjectPageContent({
             )}
             <div className="flex flex-col gap-3">
                 <Label>Project</Label>
-                <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] text-fg">
+                <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] break-words text-fg">
                     {project.name}
                 </h1>
             </div>

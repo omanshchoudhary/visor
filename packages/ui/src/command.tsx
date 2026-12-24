@@ -24,7 +24,7 @@ export function Command({ command, className }: CommandProps) {
         <div className={cx("flex border border-line-strong bg-bg", className)}>
             <div className="flex min-w-0 grow gap-2.5 px-[18px] py-4 text-sm text-fg">
                 <span className="text-muted">$</span>
-                <span className="truncate">{command}</span>
+                <span className="min-w-0 break-words">{command}</span>
             </div>
             <button
                 type="button"

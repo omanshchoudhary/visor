@@ -83,7 +83,7 @@ export function Login() {
                         />
                         <Link
                             to="/forgot-password"
-                            className="self-start text-[13px] text-fg underline underline-offset-4"
+                            className="-my-1 self-start py-1 text-[13px] text-fg underline underline-offset-4"
                         >
                             Forgot password?
                         </Link>

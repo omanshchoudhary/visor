@@ -298,7 +298,7 @@ export function OrganizationPage() {
         <section className="flex flex-col gap-10">
             <div className="flex flex-col gap-3">
                 <Label>{organization.role}</Label>
-                <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] text-fg">
+                <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] break-words text-fg">
                     {organization.name}
                 </h1>
                 {state?.deletedProject === undefined ? null : (
@@ -347,11 +347,11 @@ export function OrganizationPage() {
                                 >
                                     <Link
                                         to={`/orgs/${organizationId}/projects/${project.id}`}
-                                        className="text-sm text-fg underline-offset-4 hover:underline"
+                                        className="-my-3.5 min-w-0 py-3.5 text-sm break-words text-fg underline-offset-4 hover:underline"
                                     >
                                         {project.name}
                                     </Link>
-                                    <span className="text-xs text-muted">
+                                    <span className="shrink-0 text-xs text-muted">
                                         {new Date(project.createdAt).toLocaleDateString()}
                                     </span>
                                 </li>
@@ -382,11 +382,11 @@ export function OrganizationPage() {
                                 key={member.userId}
                                 className="flex items-center justify-between gap-6 border-b border-line py-3.5"
                             >
-                                <span className="flex flex-col">
+                                <span className="flex min-w-0 flex-col break-words">
                                     <span className="text-sm text-fg">{member.name}</span>
                                     <span className="text-xs text-muted">{member.email}</span>
                                 </span>
-                                <span className="text-xs text-muted">{member.role}</span>
+                                <Label className="shrink-0 text-fg-2">{member.role}</Label>
                             </li>
                         ))}
                     </ul>
@@ -409,14 +409,12 @@ export function OrganizationPage() {
                                     return (
                                         <li
                                             key={invite.id}
-                                            className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-3.5"
+                                            className="grid grid-cols-[1fr_auto_auto] items-center gap-x-6 gap-y-2 border-b border-line py-3.5 xl:grid-cols-[minmax(0,1fr)_56px_140px_auto]"
                                         >
-                                            <span className="min-w-0 text-sm break-all text-fg">
+                                            <span className="col-span-3 min-w-0 text-sm break-all text-fg xl:col-span-1">
                                                 {invite.email}
                                             </span>
-                                            <span className="text-xs text-muted">
-                                                {invite.role}
-                                            </span>
+                                            <Label className="text-fg-2">{invite.role}</Label>
                                             <span className="text-xs text-muted">
                                                 {expired
                                                     ? "expired"
@@ -426,7 +424,7 @@ export function OrganizationPage() {
                                                 type="button"
                                                 onClick={() => void onRevoke(invite.id)}
                                                 disabled={revokingInviteIds.includes(invite.id)}
-                                                className="text-xs text-critical underline underline-offset-4 disabled:opacity-60"
+                                                className="-my-2 py-2 text-xs text-critical underline underline-offset-4 disabled:opacity-60"
                                             >
                                                 Revoke
                                             </button>

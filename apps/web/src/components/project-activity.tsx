@@ -239,14 +239,14 @@ function Live({ lastEvent, justArrived, failed }: LiveProps) {
                 justArrived ? "border-good" : "border-line-strong",
             )}
         >
-            <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-6 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-6 py-4">
                 <div className="flex items-center gap-3" role="status" aria-live="polite">
                     <Beacon live />
                     <h2 id="live-title" className="text-sm text-fg">
                         {justArrived ? "First event received" : "Live"}
                     </h2>
                 </div>
-                <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+                <p className="order-last flex w-full min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">
                     <span className="text-fg-2">{lastEvent.method}</span>
                     <span className="min-w-0 break-all text-fg">{lastEvent.route}</span>
                     <span className="text-muted">→</span>

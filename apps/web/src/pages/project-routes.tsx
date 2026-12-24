@@ -150,7 +150,7 @@ function RoutesTable({ routes, state, range, organizationId, projectId, onChange
                 <button
                     type="button"
                     onClick={() => onChange({ ...state, q: "" })}
-                    className="text-xs text-fg-2 hover:text-fg"
+                    className="-my-2 py-2 text-xs text-fg-2 hover:text-fg"
                 >
                     Clear search
                 </button>
@@ -202,7 +202,7 @@ function RoutesTable({ routes, state, range, organizationId, projectId, onChange
                                             onClick={() => onChange(nextSort(state, column.key))}
                                             className={cx(
                                                 "label inline-flex w-full items-center gap-1.5 px-4 py-3 whitespace-nowrap hover:text-fg",
-                                                column.numeric && "justify-end",
+                                                column.numeric && "flex-row-reverse",
                                                 active && "text-fg",
                                             )}
                                         >
@@ -321,6 +321,7 @@ function PhoneList({ rows, state, hrefFor, onChange }: PhoneListProps) {
                 </div>
                 <button
                     type="button"
+                    aria-label={`${DIR_TEXT[state.dir]}, change sort direction`}
                     onClick={() => onChange(nextSort(state, state.sort))}
                     className="border border-line-strong px-3.5 py-2.5 text-sm text-fg-2 hover:text-fg"
                 >

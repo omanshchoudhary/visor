@@ -35,8 +35,8 @@ import { useRefreshing } from "../metrics/use-refreshing.ts";
 const SLACK_GUIDE =
     "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/#getting_started";
 const NUMBER_CLASS =
-    "border border-line bg-surface px-2 py-1 text-right text-[13px] text-fg tabular-nums outline-none focus:border-line-strong disabled:opacity-60";
-const LINK_BUTTON = "text-xs text-fg-2 hover:text-fg disabled:opacity-60";
+    "mx-2 border border-line bg-surface px-2 py-1 text-right text-[13px] leading-normal text-fg tabular-nums outline-none focus:border-focus disabled:opacity-60";
+const LINK_BUTTON = "-my-2 py-2 text-xs text-fg-2 hover:text-fg disabled:opacity-60";
 
 type Project = { organizationId: string; projectId: string };
 
@@ -248,10 +248,7 @@ function RuleRow({
                         : "A bug you marked as resolved happened again."}
                 </p>
             ) : (
-                <form
-                    onSubmit={onSubmit}
-                    className="flex flex-wrap items-center gap-x-2 gap-y-2.5 text-[13px] text-fg-2"
-                >
+                <form onSubmit={onSubmit} className="-my-1 text-[13px] leading-[38px] text-fg-2">
                     {rule.kind === "ERROR_RATE" ? "More than" : "The slowest 5% take over"}
                     <input
                         type="number"
@@ -285,7 +282,7 @@ function RuleRow({
                         <button
                             type="submit"
                             disabled={busy}
-                            className="ml-1 bg-accent px-3 py-1 text-xs font-semibold text-accent-fg disabled:opacity-60"
+                            className="ml-3 bg-accent px-3 py-1 text-xs font-semibold text-accent-fg disabled:opacity-60"
                         >
                             {busy ? "Saving..." : "Save"}
                         </button>
@@ -442,7 +439,7 @@ function ConnectedSlack({
                                     disconnectSlack(project.organizationId, project.projectId),
                                 )
                             }
-                            className="text-xs text-critical disabled:opacity-60"
+                            className="-my-2 py-2 text-xs text-critical disabled:opacity-60"
                         >
                             {busy ? "Disconnecting..." : "Confirm"}
                         </button>

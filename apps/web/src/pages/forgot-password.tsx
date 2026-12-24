@@ -35,7 +35,7 @@ export function ForgotPassword() {
                     Reset your password
                 </h1>
                 {sent ? (
-                    <p className="text-sm leading-[1.75] text-fg-2">
+                    <p role="status" className="text-sm leading-[1.75] text-fg-2">
                         If that email has an account, we sent a link.
                     </p>
                 ) : (

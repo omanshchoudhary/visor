@@ -107,7 +107,7 @@ function IssueContent({ organizationId, projectId, issueId }: IssueIds) {
     const back = (
         <Link
             to={issuesPath(organizationId, projectId, range, "open")}
-            className="w-fit text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+            className="-my-2 w-fit py-2 text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
         >
             ← All open issues
         </Link>
@@ -345,7 +345,8 @@ function Stack({ frames }: { frames: StackFrame[] }) {
     return (
         <div className="flex min-w-0 flex-col gap-3">
             <h2 className="text-[13px] leading-[1.7] text-fg-2">
-                Stack trace, starting where the error was thrown. Highlighted lines are your code.
+                Stack trace, starting where the error was thrown.
+                {onlyLibraries ? null : " Highlighted lines are your code."}
             </h2>
             <ol className="flex min-w-0 flex-col border border-line">
                 {groups.map((group) =>
@@ -506,9 +507,9 @@ function RecentErrors({ issue }: { issue: IssueDetail }) {
 
 function Tile({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <div className="flex min-w-0 flex-col gap-3 bg-panel px-5 py-4">
+        <div className="flex min-w-0 flex-col justify-between gap-3 bg-panel px-5 py-4">
             <dt className="label">{label}</dt>
-            <dd className="truncate font-display text-[24px] leading-tight font-semibold tracking-[-0.02em] text-fg">
+            <dd className="font-display text-[24px] leading-tight font-semibold tracking-[-0.02em] break-words text-fg">
                 {children}
             </dd>
         </div>

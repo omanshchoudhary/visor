@@ -16,7 +16,7 @@ export function RouteTile({
             <Label>{label}</Label>
             <span
                 className={cx(
-                    "truncate font-display text-[28px] leading-none font-semibold tracking-[-0.02em]",
+                    "font-display text-[24px] leading-none font-semibold tracking-[-0.02em] break-words sm:text-[28px]",
                     tone === "critical"
                         ? "text-critical"
                         : tone === "warning"

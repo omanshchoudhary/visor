@@ -52,7 +52,7 @@ function Tile({ label, value, change, tone }: TileProps) {
             <Label>{label}</Label>
             <span
                 className={cx(
-                    "truncate font-display text-[28px] leading-none font-semibold tracking-[-0.02em]",
+                    "font-display text-[24px] leading-none font-semibold tracking-[-0.02em] break-words sm:text-[28px]",
                     tone === "critical"
                         ? "text-critical"
                         : tone === "warning"
@@ -118,7 +118,7 @@ function RoutePanel({
         <section className="flex min-w-0 flex-col border border-line bg-panel">
             <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
                 <Label>{title}</Label>
-                <Link to={paths.routes} className="text-xs text-fg-2 hover:text-fg">
+                <Link to={paths.routes} className="-my-2 py-2 text-xs text-fg-2 hover:text-fg">
                     View all routes →
                 </Link>
             </div>
@@ -136,7 +136,10 @@ function RoutePanel({
                                 className="flex items-baseline gap-3 px-5 py-3 text-[13px] hover:bg-surface"
                             >
                                 <span className="w-14 shrink-0 text-fg-2">{route.method}</span>
-                                <span className="min-w-0 flex-1 truncate text-fg">
+                                <span
+                                    title={route.route}
+                                    className="min-w-0 flex-1 truncate text-fg"
+                                >
                                     {route.route}
                                 </span>
                                 <span className="shrink-0 text-fg">{metric(route)}</span>
@@ -258,7 +261,7 @@ export function OverviewDashboard({ organizationId, projectId }: OverviewDashboa
                     <Body data={shown.data} range={shown.range} paths={paths} />
                 </div>
             ) : loading ? (
-                <Spinner label="Loading metrics" />
+                <Spinner label="Loading metrics..." />
             ) : data === undefined ? (
                 <p role="alert" className="text-[13px] text-critical">
                     Couldn't load metrics. Retrying every 30 seconds.

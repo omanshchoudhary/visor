@@ -127,7 +127,7 @@ export function ThemeToggle() {
                         title={option.label}
                         onClick={() => choose(option.choice)}
                         className={cx(
-                            "flex size-6 cursor-pointer items-center justify-center border-l border-line-strong first:border-l-0 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus",
+                            "flex size-8 cursor-pointer items-center sm:size-6 justify-center border-l border-line-strong first:border-l-0 focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus",
                             active ? "bg-accent text-accent-fg" : "text-fg-2 hover:text-fg",
                         )}
                     >

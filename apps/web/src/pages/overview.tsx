@@ -150,11 +150,11 @@ export function Overview() {
                         >
                             <Link
                                 to={`/orgs/${organization.id}`}
-                                className="text-sm text-fg underline-offset-4 hover:underline"
+                                className="-my-3.5 min-w-0 py-3.5 text-sm break-words text-fg underline-offset-4 hover:underline"
                             >
                                 {organization.name}
                             </Link>
-                            <span className="flex items-center gap-5 text-xs text-muted">
+                            <span className="flex shrink-0 items-center gap-5 text-xs text-muted">
                                 <Label className="text-fg-2">{organization.role}</Label>
                                 {new Date(organization.createdAt).toLocaleDateString()}
                             </span>

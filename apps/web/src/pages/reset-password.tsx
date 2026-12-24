@@ -43,7 +43,14 @@ export function ResetPassword() {
                 </h1>
                 {token === null ? (
                     <p className="text-sm leading-[1.75] text-fg-2">
-                        This reset link is missing its token.
+                        This reset link is incomplete. Open the link in your email again, or{" "}
+                        <Link
+                            to="/forgot-password"
+                            className="text-fg underline underline-offset-4"
+                        >
+                            request a new one
+                        </Link>
+                        .
                     </p>
                 ) : (
                     <form
@@ -68,10 +75,10 @@ export function ResetPassword() {
                         </div>
                         {error === undefined ? null : (
                             <p role="alert" className="text-[13px] text-critical">
-                                {error}{" "}
+                                {error}
                                 <Link
                                     to="/forgot-password"
-                                    className="text-fg underline underline-offset-4"
+                                    className="mt-1.5 block w-fit text-fg underline underline-offset-4"
                                 >
                                     Request a new link
                                 </Link>

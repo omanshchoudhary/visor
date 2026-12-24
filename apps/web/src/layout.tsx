@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import { NavLink, Outlet, useMatch, useNavigate, useSearchParams } from "react-router";
 
-import { Chevron, Label, Wordmark } from "@visorhq/ui";
+import { Chevron, Label, Wordmark, cx } from "@visorhq/ui";
 
 import { listOrganizations } from "./api/organizations.ts";
 import type { Organization } from "./api/organizations.ts";
@@ -178,7 +178,9 @@ export function AppLayout() {
                     <NavLink to="/" aria-label="Visor home">
                         <Wordmark />
                     </NavLink>
-                    <Label className="hidden border-l border-line pl-4 md:inline">Dashboard</Label>
+                    <Label className="hidden border-l border-line pl-4 md:inline lg:hidden xl:inline">
+                        Dashboard
+                    </Label>
                 </div>
                 {organizationId === undefined ? null : (
                     <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
@@ -190,14 +192,14 @@ export function AppLayout() {
                     </div>
                 )}
                 <div className="contents items-center gap-8 sm:flex">
-                    <nav className="order-1 flex w-full flex-wrap gap-x-4 gap-y-2 text-[13px] text-fg-2 sm:order-none sm:w-auto sm:gap-x-7">
+                    <nav className="order-1 flex w-full flex-wrap gap-x-4 gap-y-3 text-[13px] text-fg-2 sm:order-none sm:w-auto sm:gap-x-7">
                         {links.map((link) => (
                             <NavLink
                                 key={link.text}
                                 to={link.to}
                                 end={link.end}
                                 className={({ isActive }) =>
-                                    isActive ? "text-fg" : "hover:text-fg"
+                                    cx("-my-1.5 py-1.5", isActive ? "text-fg" : "hover:text-fg")
                                 }
                             >
                                 {link.text}

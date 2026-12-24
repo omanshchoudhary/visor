@@ -35,7 +35,7 @@ export function RouteDetailPage() {
     const back = (
         <Link
             to={routesPath(organizationId, projectId, range)}
-            className="w-fit text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+            className="-my-2 w-fit py-2 text-xs text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
         >
             ← All routes
         </Link>
@@ -141,7 +141,7 @@ function Detail({ data, range }: { data: RouteDetail & { deploys: DeployMark[] }
             <div className="grid grid-cols-2 gap-px border border-line bg-line lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
                 <RouteTile label="Requests" value={formatCount(data.requests)} />
                 <RouteTile
-                    label="Error rate"
+                    label="5xx error rate"
                     value={formatPercent(data.errorRate)}
                     tone={errorRateTone(data.errorRate)}
                 />

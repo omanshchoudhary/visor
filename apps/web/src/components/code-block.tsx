@@ -17,7 +17,11 @@ export function CodeBlock({
                 <span className="px-[18px] py-2.5 text-xs text-muted">{file}</span>
                 <CopyButton text={code} />
             </div>
-            <pre className="overflow-x-auto px-5 py-4 text-[13px] leading-[1.8] text-fg">
+            <pre
+                tabIndex={0}
+                aria-label={file}
+                className="overflow-x-auto px-5 py-4 text-[13px] leading-[1.8] text-fg focus-visible:outline-2 focus-visible:outline-focus"
+            >
                 {children}
             </pre>
         </div>

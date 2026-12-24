@@ -21,7 +21,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
         <button
             type="button"
             onClick={() => void copy()}
-            className="label px-[18px] text-fg-2 hover:text-fg"
+            className="label -my-2 px-[18px] py-2 text-fg-2 hover:text-fg"
         >
             {copied ? "Copied" : label}
         </button>
