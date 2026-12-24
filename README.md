@@ -48,16 +48,17 @@ A router mounted on a path with a parameter (`app.use("/users/:id", router)`) hi
 
 Emails, tokens, passwords, API keys and card numbers are masked in your app before an error is sent, and again on the server before it is stored. Masking is best effort: it covers common formats and names, so an unusual secret can still get through. Keep secrets out of error messages.
 
-| Option            | Default  | Does                                       |
-| ----------------- | -------- | ------------------------------------------ |
-| `key`             | Required | Ingest key for the project                 |
-| `url`             | Required | Base URL of your Visor server              |
-| `batchSize`       | `50`     | Events sent in each batch                  |
-| `capacity`        | `1000`   | Maximum events held in memory              |
-| `flushIntervalMs` | `5000`   | How often a batch is sent                  |
-| `maxRetries`      | `3`      | Retries after a failed send                |
-| `onError`         | Optional | Called once when an outage begins          |
-| `flushOnExit`     | `true`   | Flushes queued events on SIGTERM or SIGINT |
+| Option            | Default            | Does                                                            |
+| ----------------- | ------------------ | --------------------------------------------------------------- |
+| `key`             | Required           | Ingest key for the project                                      |
+| `url`             | Required           | Base URL of your Visor server                                   |
+| `batchSize`       | `50`               | Events sent in each batch                                       |
+| `capacity`        | `1000`             | Maximum events held in memory                                   |
+| `flushIntervalMs` | `5000`             | How often a batch is sent                                       |
+| `maxRetries`      | `3`                | Retries after a failed send                                     |
+| `onError`         | Optional           | Called once when an outage begins                               |
+| `flushOnExit`     | `true`             | Flushes queued events on SIGTERM or SIGINT                      |
+| `version`         | Your host's commit | Version to report as a [deploy](#deploys), `false` turns it off |
 
 ## Alerts
 
@@ -81,7 +82,9 @@ Links in alerts point to `APP_URL`, so set it to your dashboard's address. A mes
 
 Tell Visor when a new version goes live, and it compares the 30 minutes before with the 30 minutes after. The Deploys page flags a deploy that brought more errors or slower responses, the charts mark each deploy, and every issue shows the version it was first seen in.
 
-It takes one request with the project's ingest key. In GitHub Actions, add this step after the one that deploys, with the key saved as a [repository secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets):
+From `@visorhq/node` 0.1.1 this happens by itself on Render, on Railway when it deploys from GitHub, and on Heroku with [build metadata](https://devcenter.heroku.com/articles/dyno-metadata) turned on. The SDK reads the commit your host sets and reports it when your app starts. On any other host, pass it as the `version` option. To turn this off, set `version: false`.
+
+You can also send it yourself. It takes one request with the project's ingest key. In GitHub Actions, add this step after the one that deploys, with the key saved as a [repository secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets):
 
 ```yaml
 - name: Tell Visor about the deploy
@@ -95,7 +98,7 @@ It takes one request with the project's ingest key. In GitHub Actions, add this 
       -d "{\"version\":\"$GITHUB_SHA\",\"url\":\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA\"}"
 ```
 
-If your host deploys by itself, send the same request once when your app starts. The Deploys page has that snippet too. `url` is optional, and sending the same version twice in a row counts once.
+`url` is optional, and sending the same version twice in a row counts once, so the first one to report it wins. The SDK sends no `url`. If you want the link to the commit, use this step and set `version: false`.
 
 A deploy is flagged when the error rate at least doubles, rises by a point or more and at least 5 requests failed, or when p95 grows by half and by 100 ms or more. Both sides need at least 20 requests. It goes by timing alone, so treat a flag as a strong hint, not proof.
 
@@ -148,7 +151,9 @@ pnpm --filter @visorhq/server loadtest --duration 300 --rate 1000 --batch 50
 
 Ingest is rate limited per key, 500 events/s by default, so raise `INGEST_EVENTS_PER_SECOND` on the server before asking for more than that.
 
-Logins are limited to 10 tries per account, then one a minute. Sign-ups are limited to 50 at once across the server, then 6 a minute, and invites to 20 per user, then 20 an hour.
+Logins are limited to 10 tries per account from one address, then one a minute, and to 100 tries per account from all addresses together, then 10 a minute. Sign-ups are limited to 50 at once across the server, then 6 a minute, and invites to 20 per user, then 20 an hour.
+
+If the server runs behind proxies, set `TRUST_PROXY_HOPS` to the number of proxies every request passes through, so the login limit can tell visitors apart (default 0, `compose.yaml` sets 1 for Caddy). A number that is too high lets visitors fake their address.
 
 There is no daily event limit unless you set one. `INGEST_DAILY_EVENT_LIMIT` caps how many events each organization can send per UTC day; once it's reached, ingest answers 429 with `Retry-After` until midnight and the SDK pauses until then.
 
