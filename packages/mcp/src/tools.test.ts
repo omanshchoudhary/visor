@@ -300,3 +300,33 @@ describe("route_stats", () => {
         expect((await call("route_stats", { route: "/typo" })).failed).toBe(true);
     });
 });
+
+describe("recent_deploys", () => {
+    it("shows the ten newest with their verdict", async () => {
+        const deploy = (id: number) => ({
+            id: `deploy-${id}`,
+            version: `v${id}`,
+            url: null,
+            deployedAt: "2026-12-24T10:00:00.000Z",
+            before: id === 0 ? numbers : null,
+            after: id === 0 ? { ...numbers, errorRate: 0.4 } : null,
+            verdict: id === 0 ? "WORSE" : "UNKNOWN",
+            problems: id === 0 ? ["ERRORS"] : [],
+            comparedUntil: null,
+        });
+        visorAnswers(Array.from({ length: 12 }, (_, id) => deploy(id)));
+        const deploys = (await read("recent_deploys")) as unknown[];
+
+        expect(deploys).toHaveLength(10);
+        expect(deploys[0]).toEqual({
+            version: "v0",
+            url: null,
+            deployedAt: "2026-12-24T10:00:00.000Z",
+            before: { requests: 50, errorRate: 0.1, p95: 20 },
+            after: { requests: 50, errorRate: 0.4, p95: 20 },
+            verdict: "WORSE",
+            problems: ["ERRORS"],
+            comparedUntil: null,
+        });
+    });
+});

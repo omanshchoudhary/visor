@@ -4,6 +4,7 @@ import {
     getIssue,
     getOverview,
     getRouteDetail,
+    listDeploys,
     listIssues,
     listRouteStats,
 } from "../controllers/read.ts";
@@ -15,3 +16,4 @@ readRouter.get("/issues", listIssues);
 readRouter.get("/issues/:issueId", getIssue);
 readRouter.get("/routes", listRouteStats);
 readRouter.get("/route", getRouteDetail);
+readRouter.get("/deploys", listDeploys);

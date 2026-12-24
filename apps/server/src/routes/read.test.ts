@@ -234,4 +234,20 @@ describe("read routes", () => {
         expect(detail.body).toMatchObject({ route: "/orders/:id", requests: 40 });
         expect((await read("/route?range=1h", readKey.key)).status).toBe(400);
     });
+
+    it("lists the same deploys as the dashboard, and none from other projects", async () => {
+        const otherId = await createProject(owner, organizationId, "search-api");
+        const deployedAt = new Date(Date.now() - 60 * MINUTE_MS);
+        await prisma.deploy.createMany({
+            data: [
+                { projectId, version: "v2", deployedAt },
+                { projectId: otherId, version: "theirs", deployedAt },
+            ],
+        });
+
+        const agent = await read("/deploys", readKey.key);
+
+        expect(agent.body).toMatchObject([{ version: "v2", verdict: "UNKNOWN" }]);
+        expect(agent.body).toEqual((await dashboard("/deploys")).body);
+    });
 });

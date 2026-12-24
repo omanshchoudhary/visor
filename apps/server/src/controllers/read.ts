@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 
 import { authenticatedProjectId } from "../middleware/require-read-key.ts";
+import * as deploys from "../services/deploys.ts";
 import * as metrics from "../services/metrics.ts";
 import * as issues from "../services/project-issues.ts";
 import { listSchema } from "./issues.ts";
@@ -38,4 +39,8 @@ export const getRouteDetail: RequestHandler = async (req, res) => {
         range,
     );
     res.status(200).json(detail);
+};
+
+export const listDeploys: RequestHandler = async (req, res) => {
+    res.status(200).json(await deploys.readDeploys(authenticatedProjectId(req)));
 };

@@ -134,6 +134,10 @@ export async function listDeploys(
     await requireMembership(actorUserId, organizationId, "VIEWER");
     await requireProject(organizationId, projectId);
 
+    return readDeploys(projectId, now);
+}
+
+export async function readDeploys(projectId: string, now = new Date()): Promise<DeployReport[]> {
     // one more than shown, because the last one shown is cut short by the one before it
     const deploys: Deploy[] = await prisma.deploy.findMany({
         where: { projectId },
