@@ -2,8 +2,6 @@ import { Label, SectionHeader } from "@visorhq/ui";
 
 import { reveal } from "../reveal.ts";
 
-const SOON = ["MCP"];
-
 const rows = [
     [
         "Routes",
@@ -52,12 +50,7 @@ export function WhatYouGet() {
                         {...reveal(i)}
                         className={`grid grid-cols-1 gap-2 px-6 py-6 md:grid-cols-[120px_minmax(0,1fr)] md:items-baseline md:gap-x-6 lg:grid-cols-[160px_minmax(0,320px)_minmax(0,1fr)] lg:px-8 ${i < rows.length - 1 ? "border-b border-line" : ""}`}
                     >
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:flex-col md:items-start">
-                            <Label>{label}</Label>
-                            {label !== undefined && SOON.includes(label) ? (
-                                <span className="text-xs text-accent">Coming soon</span>
-                            ) : null}
-                        </div>
+                        <Label>{label}</Label>
                         <h3 className="font-display text-xl font-bold tracking-[-0.01em] text-fg">
                             {title}
                         </h3>

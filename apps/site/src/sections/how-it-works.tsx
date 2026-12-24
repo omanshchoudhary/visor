@@ -14,9 +14,9 @@ const steps = [
         body: "Latency, error rate and traffic for every route. Errors are grouped by bug with their stack traces, and a fixed bug that returns reopens by itself.",
     },
     {
-        tag: "03 / Fix (coming soon)",
+        tag: "03 / Fix",
         title: "Hand the evidence to your agent.",
-        body: "Your coding agent will read the failing route and stack over MCP, fix the code, then check Visor to confirm the fix held.",
+        body: "Your coding agent reads the failing route and stack over MCP, fixes the code, then checks Visor to confirm the fix held.",
     },
 ];
 

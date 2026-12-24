@@ -37,8 +37,8 @@ export function Hero() {
                 </h1>
                 <p {...reveal(2)} className="max-w-[600px] text-[15px] leading-[1.75] text-fg-2">
                     Visor is open-source API monitoring for Node and Express. It records every
-                    request, shows what is slow, and groups errors by the bug behind them. Coming
-                    soon: an MCP server that lets your coding agent{" "}
+                    request, shows what is slow, and groups errors by the bug behind them. Its MCP
+                    server lets your coding agent{" "}
                     <strong className="font-semibold text-fg">
                         prove its fix worked in production
                     </strong>
