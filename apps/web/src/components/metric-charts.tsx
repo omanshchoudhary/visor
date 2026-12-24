@@ -7,6 +7,7 @@ import {
     CartesianGrid,
     Line,
     LineChart,
+    ReferenceLine,
     ResponsiveContainer,
     Tooltip,
     XAxis,
@@ -16,6 +17,7 @@ import type { TooltipContentProps } from "recharts";
 
 import { Label } from "@visorhq/ui";
 
+import type { DeployMark } from "../api/deploys.ts";
 import type { IssuePoint } from "../api/issues.ts";
 import type { Range, SeriesPoint } from "../api/metrics.ts";
 import {
@@ -25,9 +27,10 @@ import {
     formatTick,
     hasAny,
 } from "../metrics/chart-format.ts";
+import { deployNote, marksByPoint } from "../metrics/deploys.ts";
 import { RANGE_NAMES, formatCount, formatMs, formatPercent } from "../metrics/format.ts";
 
-type ChartProps = { points: SeriesPoint[]; range: Range };
+type ChartProps = { points: SeriesPoint[]; range: Range; deploys?: DeployMark[] };
 
 type Series = { name: string; color: string };
 
@@ -44,10 +47,11 @@ function LineKey({ color }: { color: string }) {
 
 function ChartFrame({
     title,
-    legend,
+    legend = [],
     empty,
     emptyText,
     summary,
+    marked = false,
     children,
 }: {
     title: string;
@@ -55,14 +59,21 @@ function ChartFrame({
     empty: boolean;
     emptyText: string;
     summary?: string;
+    marked?: boolean;
     children: ReactNode;
 }) {
     return (
         <figure className="flex min-w-0 flex-col border border-line bg-panel">
             <figcaption className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
                 <Label>{title}</Label>
-                {legend === undefined ? null : (
+                {legend.length === 0 && !marked ? null : (
                     <span className="flex items-center gap-4 text-xs text-fg-2">
+                        {marked ? (
+                            <span className="flex items-center gap-2">
+                                <span className="inline-block h-3 border-l border-dashed border-fg-2" />
+                                Deploy
+                            </span>
+                        ) : null}
                         {legend.map((series) => (
                             <span key={series.name} className="flex items-center gap-2">
                                 <LineKey color={series.color} />
@@ -87,7 +98,19 @@ function ChartFrame({
 
 type Row = { name: string; color: string; value: string };
 
-function TooltipBox({ time, rows, note }: { time: string; rows: Row[]; note?: string }) {
+function TooltipBox({
+    time,
+    rows,
+    note,
+    deploys,
+}: {
+    time: string;
+    rows: Row[];
+    note?: string;
+    deploys?: DeployMark[];
+}) {
+    const deployed = deployNote(deploys);
+
     return (
         <div className="flex min-w-[150px] flex-col gap-1.5 border border-line-strong bg-surface px-3 py-2.5 text-xs">
             <span className="text-muted">{time}</span>
@@ -101,6 +124,7 @@ function TooltipBox({ time, rows, note }: { time: string; rows: Row[]; note?: st
                 </span>
             ))}
             {note === undefined ? null : <span className="text-muted">{note}</span>}
+            {deployed === undefined ? null : <span className="text-fg">{deployed}</span>}
         </div>
     );
 }
@@ -147,26 +171,46 @@ function axes(
     ];
 }
 
+function deployLines(marks: Map<string, DeployMark[]>) {
+    return [...marks.keys()].map((t) => (
+        <ReferenceLine
+            key={`deploy ${t}`}
+            x={t}
+            stroke="var(--color-fg-2)"
+            strokeDasharray="3 3"
+            ifOverflow="visible"
+        />
+    ));
+}
+
 const cursor = { stroke: "var(--color-line-strong)", strokeWidth: 1 };
 
 function compactCount(value: number): string {
     return new Intl.NumberFormat("en-US", { notation: "compact" }).format(value);
 }
 
-export function TrafficChart({ points, range }: ChartProps) {
+export function TrafficChart({ points, range, deploys = [] }: ChartProps) {
+    const marks = marksByPoint(points, deploys);
     const empty = !hasAny(points, ["requests"]);
     const content = tooltip((point) => (
         <TooltipBox
             time={formatPointTime(point.t)}
+            deploys={marks.get(point.t)}
             rows={[{ name: "Requests", color: BLUE, value: formatCount(point.requests) }]}
         />
     ));
 
     return (
-        <ChartFrame title="Requests" empty={empty} emptyText="No requests in this range">
+        <ChartFrame
+            title="Requests"
+            empty={empty}
+            emptyText="No requests in this range"
+            marked={marks.size > 0}
+        >
             <ResponsiveContainer width="100%" height={HEIGHT}>
                 <AreaChart data={points} margin={MARGIN}>
                     {axes(points, range, compactCount, 4, empty)}
+                    {deployLines(marks)}
                     <Tooltip content={content} cursor={cursor} isAnimationActive={false} />
                     <Area
                         type="linear"
@@ -185,12 +229,14 @@ export function TrafficChart({ points, range }: ChartProps) {
     );
 }
 
-export function ErrorsChart({ points, range }: ChartProps) {
+export function ErrorsChart({ points, range, deploys = [] }: ChartProps) {
+    const marks = marksByPoint(points, deploys);
     const empty = !hasAny(points, ["errors"]);
     const data = points.map((point) => ({ ...point, rate: errorRate(point) }));
     const content = tooltip((point) => (
         <TooltipBox
             time={formatPointTime(point.t)}
+            deploys={marks.get(point.t)}
             rows={
                 point.requests === 0
                     ? []
@@ -211,10 +257,16 @@ export function ErrorsChart({ points, range }: ChartProps) {
     ));
 
     return (
-        <ChartFrame title="5xx error rate" empty={empty} emptyText="No 5xx errors in this range">
+        <ChartFrame
+            title="5xx error rate"
+            empty={empty}
+            emptyText="No 5xx errors in this range"
+            marked={marks.size > 0}
+        >
             <ResponsiveContainer width="100%" height={HEIGHT}>
                 <AreaChart data={data} margin={MARGIN}>
                     {axes(points, range, (value) => formatPercent(value), 0.01, empty)}
+                    {deployLines(marks)}
                     <Tooltip content={content} cursor={cursor} isAnimationActive={false} />
                     <Area
                         type="linear"
@@ -243,7 +295,8 @@ function lonely(points: SeriesPoint[], index: number): boolean {
     return !quiet(index) && quiet(index - 1) && quiet(index + 1);
 }
 
-export function LatencyChart({ points, range }: ChartProps) {
+export function LatencyChart({ points, range, deploys = [] }: ChartProps) {
+    const marks = marksByPoint(points, deploys);
     const empty = !hasAny(points, ["p50", "p95"]);
     const data = points.map((point) =>
         point.requests === 0 ? { ...point, p50: null, p95: null } : point,
@@ -251,6 +304,7 @@ export function LatencyChart({ points, range }: ChartProps) {
     const content = tooltip((point) => (
         <TooltipBox
             time={formatPointTime(point.t)}
+            deploys={marks.get(point.t)}
             rows={
                 point.requests === 0
                     ? []
@@ -266,6 +320,7 @@ export function LatencyChart({ points, range }: ChartProps) {
     return (
         <ChartFrame
             title="Latency"
+            marked={marks.size > 0}
             legend={LATENCY}
             empty={empty}
             emptyText="No requests in this range"
@@ -273,6 +328,7 @@ export function LatencyChart({ points, range }: ChartProps) {
             <ResponsiveContainer width="100%" height={HEIGHT}>
                 <LineChart data={data} margin={MARGIN}>
                     {axes(points, range, formatMs, 10, empty)}
+                    {deployLines(marks)}
                     <Tooltip content={content} cursor={cursor} isAnimationActive={false} />
                     {LATENCY.map((series) => (
                         <Line
@@ -321,11 +377,21 @@ function busiestText(points: IssuePoint[]): string | undefined {
         : `Busiest point: ${formatCount(busiest.count)} at ${formatPointTime(busiest.t)}.`;
 }
 
-export function OccurrencesChart({ points, range }: { points: IssuePoint[]; range: Range }) {
+export function OccurrencesChart({
+    points,
+    range,
+    deploys = [],
+}: {
+    points: IssuePoint[];
+    range: Range;
+    deploys?: DeployMark[];
+}) {
+    const marks = marksByPoint(points, deploys);
     const total = points.reduce((sum, point) => sum + point.count, 0);
     const content = tooltip<IssuePoint>((point) => (
         <TooltipBox
             time={formatPointTime(point.t)}
+            deploys={marks.get(point.t)}
             rows={[{ name: "Errors", color: CRITICAL, value: formatCount(point.count) }]}
         />
     ));
@@ -336,10 +402,12 @@ export function OccurrencesChart({ points, range }: { points: IssuePoint[]; rang
             empty={total === 0}
             emptyText="No errors in this range"
             summary={busiestText(points)}
+            marked={marks.size > 0}
         >
             <ResponsiveContainer width="100%" height={HEIGHT}>
                 <BarChart data={points} margin={MARGIN}>
                     {axes(points, range, compactCount, 4, total === 0, false)}
+                    {deployLines(marks)}
                     <Tooltip
                         content={content}
                         cursor={{ fill: "var(--color-surface)" }}

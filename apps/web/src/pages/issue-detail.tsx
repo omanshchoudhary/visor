@@ -4,12 +4,15 @@ import { Link, useParams } from "react-router";
 
 import { Label } from "@visorhq/ui";
 
+import { listDeployMarks } from "../api/deploys.ts";
+import type { DeployMark } from "../api/deploys.ts";
 import { getIssue, setIssueStatus } from "../api/issues.ts";
 import type { IssueDetail, IssueSummary, StackFrame } from "../api/issues.ts";
 import type { Range } from "../api/metrics.ts";
 import { getOrganization } from "../api/organizations.ts";
 import type { Role } from "../api/organizations.ts";
 import { CopyButton } from "../components/copy-button.tsx";
+import { VersionLink } from "../components/version-link.tsx";
 import { StatusBadge, TimeAgo } from "../components/issue-ui.tsx";
 import { OccurrencesChart } from "../components/metric-charts.tsx";
 import { RangeChips } from "../components/range-chips.tsx";
@@ -52,6 +55,8 @@ export function IssueDetailPage() {
     );
 }
 
+type Loaded = IssueDetail & { deploys: DeployMark[] };
+
 type IssueIds = { organizationId: string; projectId: string; issueId: string };
 
 function useRole(organizationId: string): Role | undefined {
@@ -82,10 +87,15 @@ function useRole(organizationId: string): Role | undefined {
 function IssueContent({ organizationId, projectId, issueId }: IssueIds) {
     const [range, setRange] = useRange();
     const role = useRole(organizationId);
-    const { data, error, loading } = useRefreshing(range, () =>
-        getIssue(organizationId, projectId, issueId, range),
-    );
-    const [shown, setShown] = useState<{ data: IssueDetail; range: Range } | undefined>(undefined);
+    const { data, error, loading } = useRefreshing(range, async () => {
+        const [detail, deploys] = await Promise.all([
+            getIssue(organizationId, projectId, issueId, range),
+            listDeployMarks(organizationId, projectId, range),
+        ]);
+
+        return { ...detail, deploys };
+    });
+    const [shown, setShown] = useState<{ data: Loaded; range: Range } | undefined>(undefined);
     const [changed, setChanged] = useState<IssueSummary | undefined>(undefined);
 
     if (data !== undefined && shown?.data !== data) {
@@ -117,7 +127,7 @@ function IssueContent({ organizationId, projectId, issueId }: IssueIds) {
         );
     }
 
-    const issue: IssueDetail = { ...shown.data, ...changed };
+    const issue: Loaded = { ...shown.data, ...changed };
 
     return (
         <section className="flex min-w-0 flex-col gap-8">
@@ -131,6 +141,7 @@ function IssueContent({ organizationId, projectId, issueId }: IssueIds) {
                             {issue.message === "" ? "(no message)" : issue.message}
                         </span>
                     </h1>
+                    <FirstDeploy deploy={issue.firstDeploy} />
                 </div>
             </div>
             <BrokeAt issue={issue} />
@@ -167,6 +178,18 @@ function IssueContent({ organizationId, projectId, issueId }: IssueIds) {
                 />
             </div>
         </section>
+    );
+}
+
+function FirstDeploy({ deploy }: { deploy: DeployMark | null }) {
+    const now = useNow(30_000);
+    if (deploy === null) return null;
+
+    return (
+        <p className="text-[13px] leading-[1.7] text-fg-2">
+            First seen in version <VersionLink deploy={deploy} />, deployed{" "}
+            <TimeAgo at={deploy.deployedAt} now={now} />
+        </p>
     );
 }
 
@@ -368,7 +391,7 @@ function Frame({ frame }: { frame: StackFrame }) {
 }
 
 type FrequencyProps = {
-    issue: IssueDetail;
+    issue: Loaded;
     range: Range;
     organizationId: string;
     projectId: string;
@@ -391,7 +414,7 @@ function Frequency({ issue, range, organizationId, projectId }: FrequencyProps) 
                     <TimeAgo at={issue.lastSeenAt} now={now} />
                 </Tile>
             </dl>
-            <OccurrencesChart points={issue.series} range={range} />
+            <OccurrencesChart points={issue.series} range={range} deploys={issue.deploys} />
             <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
                 <RoutePanel title={`Routes hit, ${RANGE_NAMES[range]}`}>
                     {issue.routes.length === 0 ? (

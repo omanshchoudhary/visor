@@ -3,6 +3,8 @@ import { Link } from "react-router";
 
 import { Label, cx } from "@visorhq/ui";
 
+import { listDeployMarks } from "../api/deploys.ts";
+import type { DeployMark } from "../api/deploys.ts";
 import { getOverview, getSeries, listRouteStats } from "../api/metrics.ts";
 import type { Overview, Range, RouteStat, SeriesPoint } from "../api/metrics.ts";
 import {
@@ -30,7 +32,12 @@ const toneText: Record<DeltaTone, string> = {
     neutral: "text-fg-2",
 };
 
-type Data = { overview: Overview; series: SeriesPoint[]; routes: RouteStat[] };
+type Data = {
+    overview: Overview;
+    series: SeriesPoint[];
+    routes: RouteStat[];
+    deploys: DeployMark[];
+};
 
 type TileProps = {
     label: string;
@@ -174,10 +181,10 @@ function Body({ data, range, paths }: { data: Data; range: Range; paths: Paths }
     return (
         <>
             <Tiles overview={data.overview} />
-            <TrafficChart points={data.series} range={range} />
+            <TrafficChart points={data.series} range={range} deploys={data.deploys} />
             <div className="grid gap-6 lg:grid-cols-2">
-                <ErrorsChart points={data.series} range={range} />
-                <LatencyChart points={data.series} range={range} />
+                <ErrorsChart points={data.series} range={range} deploys={data.deploys} />
+                <LatencyChart points={data.series} range={range} deploys={data.deploys} />
             </div>
             <div className="grid gap-6 lg:grid-cols-2">
                 <RoutePanel
@@ -206,12 +213,13 @@ export function OverviewDashboard({ organizationId, projectId }: OverviewDashboa
     const { data, error, loading } = useRefreshing<Data>(
         `${organizationId}:${projectId}:${range}`,
         async () => {
-            const [overview, series, routes] = await Promise.all([
+            const [overview, series, routes, deploys] = await Promise.all([
                 getOverview(organizationId, projectId, range),
                 getSeries(organizationId, projectId, range),
                 listRouteStats(organizationId, projectId, range),
+                listDeployMarks(organizationId, projectId, range),
             ]);
-            return { overview, series, routes };
+            return { overview, series, routes, deploys };
         },
     );
 

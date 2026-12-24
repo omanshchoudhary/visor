@@ -1,4 +1,5 @@
 import { api } from "./client.ts";
+import type { DeployMark } from "./deploys.ts";
 import type { Range } from "./metrics.ts";
 
 export type IssueState = "open" | "resolved";
@@ -50,6 +51,7 @@ export type Occurrence = {
 };
 
 export type IssueDetail = IssueListItem & {
+    firstDeploy: DeployMark | null;
     keptDays: number;
     series: IssuePoint[];
     routes: { method: string; route: string; count: number }[];

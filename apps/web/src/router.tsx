@@ -9,6 +9,7 @@ import { Login } from "./pages/login.tsx";
 import { NotFound } from "./pages/not-found.tsx";
 import { OrganizationPage } from "./pages/organization.tsx";
 import { ProjectAlertsPage } from "./pages/project-alerts.tsx";
+import { ProjectDeploysPage } from "./pages/project-deploys.tsx";
 import { ProjectIssuesPage } from "./pages/project-issues.tsx";
 import { ProjectRoutesPage } from "./pages/project-routes.tsx";
 import { ProjectPage } from "./pages/project.tsx";
@@ -45,6 +46,10 @@ export const router = createBrowserRouter([
                     {
                         path: "/orgs/:organizationId/projects/:projectId/issues/:issueId",
                         element: <IssueDetailPage />,
+                    },
+                    {
+                        path: "/orgs/:organizationId/projects/:projectId/deploys",
+                        element: <ProjectDeploysPage />,
                     },
                     {
                         path: "/orgs/:organizationId/projects/:projectId/alerts",

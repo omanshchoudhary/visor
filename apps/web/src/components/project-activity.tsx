@@ -8,7 +8,7 @@ import { getProjectActivity } from "../api/projects.ts";
 import type { ProjectActivity as Activity } from "../api/projects.ts";
 import { KEY_ENV, envLine, middlewareSnippet, statusTone, timeAgo } from "./activity-format.ts";
 import type { StatusTone } from "./activity-format.ts";
-import { CopyButton } from "./copy-button.tsx";
+import { CodeBlock } from "./code-block.tsx";
 
 const WAITING_POLL_MS = 3000;
 const LIVE_POLL_MS = 10_000;
@@ -103,20 +103,6 @@ function Beacon({ live }: { live: boolean }) {
             />
             <span className={cx("relative inline-flex size-2.5", color)} />
         </span>
-    );
-}
-
-function CodeBlock({ file, code, children }: { file: string; code: string; children: ReactNode }) {
-    return (
-        <div className="border border-line-strong bg-bg">
-            <div className="flex items-center justify-between border-b border-line">
-                <span className="px-[18px] py-2.5 text-xs text-muted">{file}</span>
-                <CopyButton text={code} />
-            </div>
-            <pre className="overflow-x-auto px-5 py-4 text-[13px] leading-[1.8] text-fg">
-                {children}
-            </pre>
-        </div>
     );
 }
 

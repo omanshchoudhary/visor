@@ -2,6 +2,8 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import { Label } from "@visorhq/ui";
 
+import { listDeployMarks } from "../api/deploys.ts";
+import type { DeployMark } from "../api/deploys.ts";
 import { getRouteDetail } from "../api/metrics.ts";
 import type { Range, RouteDetail } from "../api/metrics.ts";
 import { ErrorsChart, TrafficChart } from "../components/metric-charts.tsx";
@@ -88,7 +90,14 @@ type BodyProps = {
 function DetailBody({ organizationId, projectId, method, route, range }: BodyProps) {
     const { data, error, loading } = useRefreshing(
         `${organizationId}:${projectId}:${method}:${route}:${range}`,
-        () => getRouteDetail(organizationId, projectId, method, route, range),
+        async () => {
+            const [detail, deploys] = await Promise.all([
+                getRouteDetail(organizationId, projectId, method, route, range),
+                listDeployMarks(organizationId, projectId, range),
+            ]);
+
+            return { ...detail, deploys };
+        },
     );
 
     if (error !== undefined && data === undefined) {
@@ -126,7 +135,7 @@ function NoTraffic() {
     );
 }
 
-function Detail({ data, range }: { data: RouteDetail; range: Range }) {
+function Detail({ data, range }: { data: RouteDetail & { deploys: DeployMark[] }; range: Range }) {
     return (
         <div className="flex min-w-0 flex-col gap-6">
             <div className="grid grid-cols-2 gap-px border border-line bg-line lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
@@ -141,8 +150,8 @@ function Detail({ data, range }: { data: RouteDetail; range: Range }) {
                 <RouteTile label="p99" value={formatMs(data.p99)} />
             </div>
             <div className="grid min-w-0 gap-6 lg:grid-cols-2">
-                <TrafficChart points={data.series} range={range} />
-                <ErrorsChart points={data.series} range={range} />
+                <TrafficChart points={data.series} range={range} deploys={data.deploys} />
+                <ErrorsChart points={data.series} range={range} deploys={data.deploys} />
             </div>
             <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <RoutePanel title="Latency distribution">
