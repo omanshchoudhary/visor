@@ -3,6 +3,21 @@
   "installCommand": "pnpm install --filter \"@visorhq/web...\" --frozen-lockfile",
   "buildCommand": "pnpm build",
   "outputDirectory": "dist",
+  "routes": [
+    {
+      "src": "/api/auth/(.*)",
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "x-visor-proxy-secret" },
+          "args": "$PROXY_SECRET",
+          "env": ["PROXY_SECRET"]
+        }
+      ],
+      "continue": true
+    }
+  ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://visor-demo.onrender.com/api/:path*" },
     { "source": "/health", "destination": "https://visor-demo.onrender.com/health" },
