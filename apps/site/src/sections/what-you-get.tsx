@@ -2,7 +2,7 @@ import { Label, SectionHeader } from "@visorhq/ui";
 
 import { reveal } from "../reveal.ts";
 
-const SOON = ["Deploys", "Alerts", "MCP"];
+const SOON = ["Deploys", "MCP"];
 
 const rows = [
     [
@@ -23,7 +23,7 @@ const rows = [
     [
         "Alerts",
         "Once when it fires. Once when it recovers.",
-        "Email or Slack, with a cooldown so a flapping route cannot spam you.",
+        "Slack or email, with a quiet period so a problem that comes and goes cannot spam you.",
     ],
     [
         "MCP",

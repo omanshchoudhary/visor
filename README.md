@@ -1,8 +1,8 @@
 # Visor
 
-Open-source, self-hostable API monitoring for Node and Express. It records every request, shows what is slow, and groups errors by the bug behind them.
+Open-source, self-hostable API monitoring for Node and Express. It records every request, shows what is slow, groups errors by the bug behind them, and messages you when something breaks.
 
-> **Early development.** The SDK is on npm as [`@visorhq/node`](https://www.npmjs.com/package/@visorhq/node). There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, can't send email, and its data may be wiped. Alerts, deploy tracking and the MCP server are planned and not built yet.
+> **Early development.** The SDK is on npm as [`@visorhq/node`](https://www.npmjs.com/package/@visorhq/node). There is a [free hosted demo](https://visorhq-app.vercel.app): it is slow, its data may be wiped, and it can't send email, so its alerts only go to Slack. Deploy tracking and the MCP server are planned and not built yet.
 
 ## Architecture
 
@@ -59,6 +59,24 @@ Emails, tokens, passwords, API keys and card numbers are masked in your app befo
 | `onError`         | Optional | Called once when an outage begins          |
 | `flushOnExit`     | `true`   | Flushes queued events on SIGTERM or SIGINT |
 
+## Alerts
+
+Visor checks every project once a minute and sends one message when a problem starts and one when it's over.
+
+| Alert | Sent when | Default |
+| --- | --- | --- |
+| High error rate | Too many requests answer 5xx | Over 5% in 5 minutes |
+| Slow responses | p95 is too high | Over 1 second in 5 minutes |
+| New bug | An error Visor hasn't seen before | On |
+| Fixed bug came back | A resolved issue happens again | On |
+
+Change the numbers or switch a rule off on the project's Alerts page. The first two need at least 20 requests in that time, and stay quiet for 30 minutes after a problem ends. Bugs found within 10 minutes of a bug alert are sent together in the next one. If the traffic stops, a running alert stays open until there are requests to judge by.
+
+- **Slack:** paste an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) link. It is stored encrypted with a key made from `AUTH_SECRET`, so changing that secret means connecting Slack again.
+- **Email:** each member turns it on for themselves. It needs a mail server, set with `SMTP_HOST`.
+
+Links in alerts point to `APP_URL`, so set it to your dashboard's address. A message that can't be delivered is tried again for about half an hour. In rare cases, such as a crash right after sending, one can arrive twice.
+
 ## Why Visor
 
 |                       | Logs and grep             | Hosted APM suite               | Visor                          |
@@ -112,7 +130,7 @@ Logins are limited to 10 tries per account, then one a minute. Sign-ups are limi
 
 There is no daily event limit unless you set one. `INGEST_DAILY_EVENT_LIMIT` caps how many events each organization can send per UTC day; once it's reached, ingest answers 429 with `Retry-After` until midnight and the SDK pauses until then.
 
-Old data is deleted every hour in small batches: raw events, errors and minute rollups after 7 days, hour rollups after 90 days and day rollups after 365 days. Change them with `RETENTION_EVENTS_DAYS`, `RETENTION_MINUTES_DAYS`, `RETENTION_HOURS_DAYS` and `RETENTION_DAYS_DAYS`.
+Old data is deleted every hour in small batches: raw events, errors and minute rollups after 7 days, hour rollups and past alerts after 90 days, and day rollups after 365 days. Change them with `RETENTION_EVENTS_DAYS`, `RETENTION_MINUTES_DAYS`, `RETENTION_HOURS_DAYS` and `RETENTION_DAYS_DAYS`.
 
 Latency is stored as a histogram of 17 bands that double in width, so p50, p95 and p99 stay correct over any range: merging minutes into hours and days is exact, never an average of percentiles. A reported percentile is an estimate inside its band and never above the slowest request, so between 1 ms and 32.8 s it is always more than half and less than twice the true value. Tests check this against percentiles computed from raw events.
 
