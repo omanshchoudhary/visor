@@ -8,6 +8,7 @@ import { listOrganizations } from "./api/organizations.ts";
 import type { Organization } from "./api/organizations.ts";
 import { listProjects } from "./api/projects.ts";
 import type { Project } from "./api/projects.ts";
+import { useAuth } from "./auth/context.ts";
 import { ThemeToggle } from "./components/theme-toggle.tsx";
 import { DEFAULT_RANGE, parseRange } from "./metrics/format.ts";
 
@@ -134,6 +135,9 @@ export function AppLayout() {
     const orgMatch = useMatch("/orgs/:organizationId/*");
     const projectMatch = useMatch("/orgs/:organizationId/projects/:projectId/*");
     const [params] = useSearchParams();
+    const { user, logout } = useAuth();
+    const [signingOut, setSigningOut] = useState(false);
+    const [signOutFailed, setSignOutFailed] = useState(false);
 
     const organizationId = orgMatch?.params.organizationId;
     const projectId = projectMatch?.params.projectId;
@@ -171,9 +175,22 @@ export function AppLayout() {
               ]
             : globalLinks;
 
+    async function signOut() {
+        if (signingOut) return;
+        setSigningOut(true);
+        setSignOutFailed(false);
+
+        try {
+            await logout();
+        } catch {
+            setSignOutFailed(true);
+            setSigningOut(false);
+        }
+    }
+
     return (
         <div className="min-h-screen bg-bg text-fg">
-            <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-line px-5 py-3 lg:px-10">
+            <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-5 gap-y-3 border-b border-line px-5 py-3 lg:px-10 xl:gap-x-8">
                 <div className="flex items-center gap-4">
                     <NavLink to="/" aria-label="Visor home">
                         <Wordmark />
@@ -191,8 +208,8 @@ export function AppLayout() {
                         />
                     </div>
                 )}
-                <div className="contents items-center gap-8 sm:flex">
-                    <nav className="order-1 flex w-full flex-wrap gap-x-4 gap-y-3 text-[13px] text-fg-2 sm:order-none sm:w-auto sm:gap-x-7">
+                <div className="contents items-center gap-5 sm:flex xl:gap-6">
+                    <nav className="order-1 flex w-full flex-wrap gap-x-4 gap-y-3 text-[13px] text-fg-2 sm:order-none sm:w-auto xl:gap-x-5">
                         {links.map((link) => (
                             <NavLink
                                 key={link.text}
@@ -206,9 +223,28 @@ export function AppLayout() {
                             </NavLink>
                         ))}
                     </nav>
-                    <ThemeToggle />
+                    <div className="flex items-center gap-5 xl:gap-6">
+                        <ThemeToggle />
+                        <button
+                            type="button"
+                            aria-disabled={signingOut}
+                            title={user === null ? undefined : `Signed in as ${user.email}`}
+                            onClick={() => void signOut()}
+                            className="-m-1.5 cursor-pointer p-1.5 text-[13px] whitespace-nowrap text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-focus aria-disabled:opacity-60"
+                        >
+                            Sign out
+                        </button>
+                    </div>
                 </div>
             </header>
+            {signOutFailed ? (
+                <p
+                    role="alert"
+                    className="border-b border-line px-5 py-3 text-[13px] text-critical lg:px-10"
+                >
+                    Signing out failed. You are still signed in. Try again.
+                </p>
+            ) : null}
             <main className="px-5 py-8 lg:px-10">
                 <Outlet />
             </main>

@@ -11,6 +11,7 @@ export type User = {
 export type AuthContextType = {
     user: User | null;
     isLoading: boolean;
+    signedOut: boolean;
     login: (email: string, password: string) => Promise<void>;
     logout: () => Promise<void>;
 };
