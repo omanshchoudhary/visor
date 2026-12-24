@@ -158,6 +158,11 @@ export function AppLayout() {
                       to: `/orgs/${organizationId}/projects/${projectId}/issues${query}`,
                       end: false,
                   },
+                  {
+                      text: "Alerts",
+                      to: `/orgs/${organizationId}/projects/${projectId}/alerts${query}`,
+                      end: false,
+                  },
               ]
             : globalLinks;
 
@@ -179,8 +184,8 @@ export function AppLayout() {
                         />
                     </div>
                 )}
-                <div className="flex items-center gap-5 sm:gap-8">
-                    <nav className="flex gap-6 text-[13px] text-fg-2 sm:gap-8">
+                <div className="flex items-center gap-4 sm:gap-8">
+                    <nav className="flex gap-4 text-[13px] text-fg-2 sm:gap-8">
                         {links.map((link) => (
                             <NavLink
                                 key={link.text}
