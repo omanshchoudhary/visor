@@ -11,7 +11,7 @@ import { TimeAgo } from "../components/issue-ui.tsx";
 import { Spinner } from "../components/spinner.tsx";
 import { errorMessage } from "../components/ui.ts";
 import { VersionLink } from "../components/version-link.tsx";
-import { actionsSnippet, outcomeOf, startSnippet } from "../metrics/deploys.ts";
+import { actionsSnippet, outcomeOf, versionSnippet } from "../metrics/deploys.ts";
 import type { Outcome } from "../metrics/deploys.ts";
 import { formatCount, formatMs, formatPercent } from "../metrics/format.ts";
 import { useNow } from "../metrics/use-now.ts";
@@ -19,7 +19,7 @@ import { useRefreshing } from "../metrics/use-refreshing.ts";
 
 const SECRETS_GUIDE =
     "https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets";
-const RENDER_GUIDE = "https://render.com/docs/environment-variables";
+const HEROKU_GUIDE = "https://devcenter.heroku.com/articles/dyno-metadata";
 
 const TONES: Record<Outcome["tone"], string> = {
     bad: "border-critical text-critical",
@@ -206,7 +206,7 @@ function Way({ title, code, children }: { title: string; code: ReactNode; childr
 function Setup({ title }: { title: string }) {
     const url = window.location.origin;
     const actions = actionsSnippet(url);
-    const start = startSnippet(url);
+    const version = versionSnippet(url);
 
     return (
         <div className="flex min-w-0 flex-col gap-6">
@@ -233,13 +233,15 @@ function Setup({ title }: { title: string }) {
                 <Way
                     title="Your host deploys by itself, like Render"
                     code={
-                        <CodeBlock file="src/app.ts" code={start}>
-                            {start}
+                        <CodeBlock file="src/app.ts" code={version}>
+                            {version}
                         </CodeBlock>
                     }
                 >
-                    Run this once when your app starts. Render sets the commit for you, other hosts
-                    have <Guide href={RENDER_GUIDE}>a variable like it</Guide>.
+                    With <span className="text-fg">@visorhq/node</span> 0.1.1 or newer, you need
+                    nothing here on Render, on Railway when it deploys from GitHub, or on Heroku
+                    with <Guide href={HEROKU_GUIDE}>build metadata</Guide> turned on. Anywhere else,
+                    pass <span className="text-fg">version</span> yourself, such as the commit.
                 </Way>
             </div>
         </div>

@@ -64,17 +64,12 @@ export function actionsSnippet(url: string): string {
     ].join("\n");
 }
 
-export function startSnippet(url: string): string {
+export function versionSnippet(url: string): string {
     return [
-        `if (process.env.RENDER_GIT_COMMIT) {`,
-        `    fetch("${url}/api/deploys", {`,
-        `        method: "POST",`,
-        `        headers: {`,
-        `            authorization: \`Bearer \${process.env.${KEY_ENV}}\`,`,
-        `            "content-type": "application/json",`,
-        `        },`,
-        `        body: JSON.stringify({ version: process.env.RENDER_GIT_COMMIT }),`,
-        `    }).catch(() => {});`,
-        `}`,
+        `const v = visor({`,
+        `    url: "${url}",`,
+        `    key: process.env.${KEY_ENV},`,
+        `    version: process.env.GIT_COMMIT,`,
+        `});`,
     ].join("\n");
 }

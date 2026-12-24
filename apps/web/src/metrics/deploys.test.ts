@@ -6,7 +6,7 @@ import {
     marksByPoint,
     outcomeOf,
     shortVersion,
-    startSnippet,
+    versionSnippet,
 } from "./deploys.ts";
 
 const mark = (version: string, deployedAt: string) => ({ version, url: null, deployedAt });
@@ -70,11 +70,18 @@ describe("outcomeOf", () => {
 
 describe("snippets", () => {
     it("keep the key out of the code", () => {
-        for (const snippet of [actionsSnippet, startSnippet]) {
+        for (const snippet of [actionsSnippet, versionSnippet]) {
             const code = snippet("https://visor.example");
-            expect(code).toContain("https://visor.example/api/deploys");
+            expect(code).toContain("https://visor.example");
             expect(code).toContain("VISOR_INGEST_KEY");
             expect(code).not.toContain("visor_ingest_");
         }
+    });
+
+    it("send the version", () => {
+        expect(actionsSnippet("https://visor.example")).toContain(
+            '"https://visor.example/api/deploys"',
+        );
+        expect(versionSnippet("https://visor.example")).toContain("version: process.env.");
     });
 });
