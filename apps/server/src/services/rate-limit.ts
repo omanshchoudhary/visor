@@ -82,6 +82,13 @@ export const signUpRateLimiter = createRateLimiter({
     message: "Too many sign-ups right now. Try again in a minute.",
 });
 
+// per key, nobody ships this often
+export const deployRateLimiter = createRateLimiter({
+    capacity: 30,
+    refillPerSecond: 1 / 60,
+    message: "Too many deploys. Try again in a minute.",
+});
+
 // per project, the button is only there to try a connection
 export const testAlertRateLimiter = createRateLimiter({
     capacity: 5,

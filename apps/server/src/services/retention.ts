@@ -22,6 +22,7 @@ export type Pruned = {
     hours: number;
     days: number;
     alerts: number;
+    deploys: number;
 };
 
 function cutoff(now: Date, days: number): Date {
@@ -95,6 +96,13 @@ export async function pruneOldData(options: RetentionOptions, now = new Date()):
                 )`,
             limit,
         ),
+        deploys: await deleteInBatches(
+            (batch) => prisma.$executeRaw`
+                DELETE FROM "Deploy" WHERE ctid IN (
+                    SELECT ctid FROM "Deploy" WHERE "deployedAt" < ${days} LIMIT ${batch}
+                )`,
+            limit,
+        ),
     };
 }
 
@@ -114,7 +122,8 @@ export function createRetentionJob(options: RetentionJobOptions): Scheduler {
                 pruned.minutes +
                 pruned.hours +
                 pruned.days +
-                pruned.alerts;
+                pruned.alerts +
+                pruned.deploys;
             if (total > 0) logger.info({ pruned }, "retention deleted old data");
 
             return total;

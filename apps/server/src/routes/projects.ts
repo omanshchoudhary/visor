@@ -10,6 +10,7 @@ import {
 } from "../controllers/projects.ts";
 import { alertsRouter } from "./alerts.ts";
 import { apiKeysRouter } from "./api-keys.ts";
+import { deploysRouter } from "./deploys.ts";
 import { issuesRouter } from "./issues.ts";
 import { metricsRouter } from "./metrics.ts";
 
@@ -25,4 +26,5 @@ projectsRouter.delete("/:projectId", deleteProject);
 projectsRouter.use("/:projectId/keys", apiKeysRouter);
 projectsRouter.use("/:projectId/metrics", metricsRouter);
 projectsRouter.use("/:projectId/issues", issuesRouter);
+projectsRouter.use("/:projectId/deploys", deploysRouter);
 projectsRouter.use("/:projectId/alerts", alertsRouter);

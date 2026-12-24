@@ -79,6 +79,7 @@ describe("pruneOldData", () => {
             hours: 1,
             days: 1,
             alerts: 0,
+            deploys: 0,
         });
         expect((await prisma.routeMinute.findFirstOrThrow()).minute).toEqual(daysAgo(6));
         expect((await prisma.routeHour.findFirstOrThrow()).hour).toEqual(daysAgo(89));
@@ -145,6 +146,25 @@ describe("pruneOldData", () => {
 
         expect(await job.tick(now)).toBe(2);
         expect(await job.tick(now)).toBe(0);
+    });
+});
+
+describe("deploy history", () => {
+    it("deletes deploys after the day window", async () => {
+        await resetDatabase();
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const projectId = await createProject(owner, organizationId, "checkout-api");
+        await prisma.deploy.createMany({
+            data: [366, 364].map((days) => ({
+                projectId,
+                version: `v${days}`,
+                deployedAt: daysAgo(days),
+            })),
+        });
+
+        expect((await pruneOldData(options, now)).deploys).toBe(1);
+        expect((await prisma.deploy.findFirstOrThrow()).version).toBe("v364");
     });
 });
 

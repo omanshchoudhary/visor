@@ -87,6 +87,7 @@ model Project {
   routeDays      RouteDay[]
   issues         Issue[]
   errorEvents    ErrorEvent[]
+  deploys        Deploy[]
   alertRules     AlertRule[]
   alerts         Alert[]
   alertEmails    AlertEmail[]
@@ -279,6 +280,19 @@ model ErrorEvent {
 
   @@index([issueId, startedAt])
   @@index([startedAt])
+}
+
+model Deploy {
+  id         String   @id @default(uuid())
+  projectId  String
+  version    String
+  url        String? // usually the commit page
+  deployedAt DateTime @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, deployedAt])
+  @@index([deployedAt])
 }
 
 enum AlertKind {

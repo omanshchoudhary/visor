@@ -3,6 +3,7 @@ import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import type { Issue } from "../generated/prisma/client.ts";
 import { requireMembership } from "./access.ts";
+import { deployBehind, type DeployMark } from "./deploys.ts";
 import type { StackFrame } from "./issues.ts";
 import { PLANS, authorize, windowFor, type Range } from "./metrics.ts";
 import { requireProject } from "./projects.ts";
@@ -50,6 +51,7 @@ type Occurrence = {
 };
 
 export type IssueDetail = IssueListItem & {
+    firstDeploy: DeployMark | null;
     keptDays: number;
     series: { t: string; count: number }[];
     routes: { method: string; route: string; count: number }[];
@@ -204,7 +206,8 @@ export async function getIssue(
 
     const issue = await requireIssue(projectId, issueId);
     const { from, to } = windowFor(range, now);
-    const [series, routes, recent, latest] = await Promise.all([
+    const [firstDeploy, series, routes, recent, latest] = await Promise.all([
+        deployBehind(projectId, issue.firstSeenAt),
         occurrenceSeries(issueId, range, now),
         prisma.$queryRaw<IssueDetail["routes"]>`
             SELECT "method", "route", count(*)::int AS "count"
@@ -235,6 +238,7 @@ export async function getIssue(
 
     return {
         ...summaryOf(issue),
+        firstDeploy,
         rangeCount: routes.reduce((sum, entry) => sum + entry.count, 0),
         keptDays: config.RETENTION_EVENTS_DAYS,
         series,

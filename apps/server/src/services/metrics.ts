@@ -136,6 +136,17 @@ function slices(source: Source, window: Window, now: Date): { source: Source; wi
     ].filter((slice) => slice.window.from < slice.window.to);
 }
 
+function summariesByKey(rows: Row[]): Map<string, Summary> {
+    return new Map(
+        rows.map((row) => {
+            const totals = emptyTotals();
+            addRow(totals, row);
+
+            return [String(row.key), summarize(totals)];
+        }),
+    );
+}
+
 // every project at once, for the alert check
 export async function summariesByProject(window: Window): Promise<Map<string, Summary>> {
     const rows = await prisma.$queryRaw<Row[]>`
@@ -150,14 +161,34 @@ export async function summariesByProject(window: Window): Promise<Map<string, Su
         GROUP BY 1
     `;
 
-    return new Map(
-        rows.map((row) => {
-            const totals = emptyTotals();
-            addRow(totals, row);
+    return summariesByKey(rows);
+}
 
-            return [String(row.key), summarize(totals)];
-        }),
-    );
+// several stretches of one project at once, for comparing deploys
+export async function summariesByWindow(
+    projectId: string,
+    windows: (Window & { key: string })[],
+): Promise<Map<string, Summary>> {
+    const rows = await prisma.$queryRaw<Row[]>`
+        SELECT "window"."key" AS "key",
+            sum("requests")::bigint AS "requests",
+            sum("clientErrors")::bigint AS "clientErrors",
+            sum("serverErrors")::bigint AS "serverErrors",
+            max("durationMaxUs")::bigint AS "maxUs",
+            ${BAND_SUMS}
+        FROM unnest(
+            ${windows.map((window) => window.key)}::text[],
+            ${windows.map((window) => window.from.toISOString())}::timestamptz[],
+            ${windows.map((window) => window.to.toISOString())}::timestamptz[]
+        ) AS "window"("key", "from", "to")
+        JOIN "RouteMinute"
+            ON "projectId" = ${projectId}
+            AND "minute" >= "window"."from"
+            AND "minute" < "window"."to"
+        GROUP BY 1
+    `;
+
+    return summariesByKey(rows);
 }
 
 type GroupBy = { kind: "none" } | { kind: "bucket"; bucketMs: number } | { kind: "route" };
