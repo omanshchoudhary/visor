@@ -6,8 +6,11 @@ import { Label } from "@visorhq/ui";
 
 import { createApiKey, listApiKeys, revokeApiKey } from "../api/api-keys.ts";
 import type { ApiKey, ApiKeyType, CreatedApiKey } from "../api/api-keys.ts";
+import { getOrganization } from "../api/organizations.ts";
+import type { Role } from "../api/organizations.ts";
 import { getProject } from "../api/projects.ts";
 import type { Project } from "../api/projects.ts";
+import { DeleteProject } from "../components/delete-project.tsx";
 import { OverviewDashboard } from "../components/overview-dashboard.tsx";
 import { ProjectActivity } from "../components/project-activity.tsx";
 import { Spinner } from "../components/spinner.tsx";
@@ -227,6 +230,7 @@ function ProjectPageContent({
 }) {
     const [project, setProject] = useState<Project | undefined>(undefined);
     const [keys, setKeys] = useState<ApiKey[] | undefined>(undefined);
+    const [role, setRole] = useState<Role | undefined>(undefined);
     const [created, setCreated] = useState<CreatedApiKey | undefined>(undefined);
     const [error, setError] = useState<string | undefined>(undefined);
     const [revokeError, setRevokeError] = useState<string | undefined>(undefined);
@@ -236,13 +240,15 @@ function ProjectPageContent({
 
         async function load(orgId: string, id: string) {
             try {
-                const [found, list] = await Promise.all([
+                const [found, list, organization] = await Promise.all([
                     getProject(orgId, id),
                     listApiKeys(orgId, id),
+                    getOrganization(orgId),
                 ]);
                 if (!ignore) {
                     setProject(found);
                     setKeys(list);
+                    setRole(organization.role);
                     setError(undefined);
                 }
             } catch (caught) {
@@ -360,6 +366,7 @@ function ProjectPageContent({
                     </div>
                 )}
             </Split>
+            {role === "ADMIN" ? <DeleteProject project={project} /> : null}
         </section>
     );
 }

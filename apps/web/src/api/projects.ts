@@ -19,6 +19,10 @@ export function getProject(organizationId: string, projectId: string): Promise<P
     return api.get<Project>(`/orgs/${organizationId}/projects/${projectId}`);
 }
 
+export function deleteProject(organizationId: string, projectId: string): Promise<void> {
+    return api.delete<void>(`/orgs/${organizationId}/projects/${projectId}`);
+}
+
 export type ProjectActivity = {
     lastEvent: {
         route: string;

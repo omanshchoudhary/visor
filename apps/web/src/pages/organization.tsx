@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 
 import { Label } from "@visorhq/ui";
 
@@ -165,8 +165,13 @@ function InviteMember({ organizationId, onInvited }: InviteMemberProps) {
     );
 }
 
+function focusOnMount(element: HTMLElement | null) {
+    element?.focus();
+}
+
 export function OrganizationPage() {
     const { organizationId } = useParams<{ organizationId: string }>();
+    const state = useLocation().state as { deletedProject?: string } | null;
 
     const [organization, setOrganization] = useState<Organization | undefined>(undefined);
     const [projects, setProjects] = useState<Project[] | undefined>(undefined);
@@ -296,6 +301,16 @@ export function OrganizationPage() {
                 <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.02em] text-fg">
                     {organization.name}
                 </h1>
+                {state?.deletedProject === undefined ? null : (
+                    <p
+                        ref={focusOnMount}
+                        role="status"
+                        tabIndex={-1}
+                        className="text-[13px] leading-[1.7] break-words text-fg-2 outline-none"
+                    >
+                        {state.deletedProject} was deleted.
+                    </p>
+                )}
             </div>
             {projects.length === 0 ? (
                 <div className="flex flex-col gap-7">
