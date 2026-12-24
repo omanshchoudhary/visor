@@ -20,7 +20,7 @@ const schema = z.object({
     RETENTION_MINUTES_DAYS: z.coerce.number().int().positive().default(7),
     RETENTION_HOURS_DAYS: z.coerce.number().int().positive().default(90),
     RETENTION_DAYS_DAYS: z.coerce.number().int().positive().default(365),
-    SMTP_HOST: z.string().min(1).default("localhost"),
+    SMTP_HOST: z.string().min(1).optional(),
     SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(1025),
     SMTP_USER: z.string().min(1).optional(),
     SMTP_PASS: z.string().min(1).optional(),
@@ -36,3 +36,6 @@ if (!parsed.success) {
 }
 
 export const config = parsed.data;
+
+// in development mail goes to mailpit on localhost
+export const canSendMail = config.SMTP_HOST !== undefined || config.NODE_ENV !== "production";

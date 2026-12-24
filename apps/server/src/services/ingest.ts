@@ -131,7 +131,8 @@ async function issueIdFor(
             "status",
             "count",
             "firstSeenAt",
-            "lastSeenAt"
+            "lastSeenAt",
+            "alertDue"
         )
         VALUES (
             ${randomUUID()},
@@ -143,7 +144,8 @@ async function issueIdFor(
             'OPEN'::"IssueStatus",
             0,
             ${earliest},
-            ${latest}
+            ${latest},
+            'NEW_ISSUE'::"AlertKind"
         )
         ON CONFLICT ("projectId", "fingerprint")
         DO UPDATE SET "fingerprint" = EXCLUDED."fingerprint"
@@ -251,6 +253,11 @@ async function storeErrors(
                     WHEN "status" = 'RESOLVED'::"IssueStatus" AND ${latest} > "resolvedAt"
                         THEN ${received}
                     ELSE "regressedAt"
+                END,
+                "alertDue" = CASE
+                    WHEN "status" = 'RESOLVED'::"IssueStatus" AND ${latest} > "resolvedAt"
+                        THEN 'REGRESSION'::"AlertKind"
+                    ELSE "alertDue"
                 END
             WHERE "id" = ${issueId}
         `;

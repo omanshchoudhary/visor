@@ -1,8 +1,18 @@
 import { prisma } from "../db.ts";
-import { inviteRateLimiter, loginRateLimiter, signUpRateLimiter } from "../services/rate-limit.ts";
+import {
+    inviteRateLimiter,
+    loginRateLimiter,
+    signUpRateLimiter,
+    testAlertRateLimiter,
+} from "../services/rate-limit.ts";
 
 export async function resetDatabase(): Promise<void> {
-    for (const limiter of [inviteRateLimiter, loginRateLimiter, signUpRateLimiter]) {
+    for (const limiter of [
+        inviteRateLimiter,
+        loginRateLimiter,
+        signUpRateLimiter,
+        testAlertRateLimiter,
+    ]) {
         limiter.reset();
     }
 

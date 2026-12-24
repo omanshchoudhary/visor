@@ -1,6 +1,7 @@
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import { requireMembership } from "./access.ts";
+import { DEFAULT_RULES } from "./alert-state.ts";
 import { throwIfConflict, throwIfNotFound } from "./helpers.ts";
 
 export type ProjectSummary = {
@@ -55,7 +56,11 @@ export async function createProject(
 
     try {
         return await prisma.project.create({
-            data: { name: input.name, organizationId },
+            data: {
+                name: input.name,
+                organizationId,
+                alertRules: { create: DEFAULT_RULES },
+            },
             select: projectFields,
         });
     } catch (error) {

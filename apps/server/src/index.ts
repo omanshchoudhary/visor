@@ -2,6 +2,8 @@ import { app } from "./app.ts";
 import { config } from "./config.ts";
 import { prisma } from "./db.ts";
 import { logger } from "./logger.ts";
+import { createDeliveryJob } from "./services/alert-delivery.ts";
+import { checkAlerts } from "./services/alerts.ts";
 import { createRetentionJob } from "./services/retention.ts";
 import {
     catchUp,
@@ -11,13 +13,16 @@ import {
 } from "./services/scheduler.ts";
 
 const PORT = config.PORT;
+const ALERT_DELIVERY_INTERVAL_MS = 15_000;
 const CATCH_UP_MINUTES = 60; // events up to an hour old are still accepted
 
 const schedulers = [
     createScheduler({
         intervalMs: config.ROLLUP_INTERVAL_MS,
         lagMinutes: config.ROLLUP_LAG_MINUTES,
+        afterRoll: checkAlerts,
     }),
+    createDeliveryJob({ intervalMs: ALERT_DELIVERY_INTERVAL_MS }),
     createHourScheduler({
         intervalMs: config.ROLLUP_HOUR_INTERVAL_MS,
         lagHours: config.ROLLUP_LAG_HOURS,

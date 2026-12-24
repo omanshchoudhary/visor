@@ -72,7 +72,14 @@ describe("pruneOldData", () => {
 
         const pruned = await pruneOldData(options, now);
 
-        expect(pruned).toEqual({ events: 0, errors: 0, minutes: 1, hours: 1, days: 1 });
+        expect(pruned).toEqual({
+            events: 0,
+            errors: 0,
+            minutes: 1,
+            hours: 1,
+            days: 1,
+            alerts: 0,
+        });
         expect((await prisma.routeMinute.findFirstOrThrow()).minute).toEqual(daysAgo(6));
         expect((await prisma.routeHour.findFirstOrThrow()).hour).toEqual(daysAgo(89));
         expect((await prisma.routeDay.findFirstOrThrow()).day).toEqual(daysAgo(365));
@@ -138,5 +145,25 @@ describe("pruneOldData", () => {
 
         expect(await job.tick(now)).toBe(2);
         expect(await job.tick(now)).toBe(0);
+    });
+});
+
+describe("alert history", () => {
+    it("deletes alerts after the hour window, but never one still going", async () => {
+        await resetDatabase();
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const projectId = await createProject(owner, organizationId, "checkout-api");
+        const alert = { projectId, kind: "SLOW" as const };
+        await prisma.alert.createMany({
+            data: [
+                { ...alert, startedAt: daysAgo(91), endedAt: daysAgo(91) },
+                { ...alert, startedAt: daysAgo(91) },
+                { ...alert, startedAt: daysAgo(1), endedAt: now },
+            ],
+        });
+
+        expect((await pruneOldData(options, now)).alerts).toBe(1);
+        expect(await prisma.alert.count()).toBe(2);
     });
 });

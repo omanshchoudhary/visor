@@ -136,6 +136,30 @@ function slices(source: Source, window: Window, now: Date): { source: Source; wi
     ].filter((slice) => slice.window.from < slice.window.to);
 }
 
+// every project at once, for the alert check
+export async function summariesByProject(window: Window): Promise<Map<string, Summary>> {
+    const rows = await prisma.$queryRaw<Row[]>`
+        SELECT "projectId" AS "key",
+            sum("requests")::bigint AS "requests",
+            sum("clientErrors")::bigint AS "clientErrors",
+            sum("serverErrors")::bigint AS "serverErrors",
+            max("durationMaxUs")::bigint AS "maxUs",
+            ${BAND_SUMS}
+        FROM "RouteMinute"
+        WHERE "minute" >= ${window.from} AND "minute" < ${window.to}
+        GROUP BY 1
+    `;
+
+    return new Map(
+        rows.map((row) => {
+            const totals = emptyTotals();
+            addRow(totals, row);
+
+            return [String(row.key), summarize(totals)];
+        }),
+    );
+}
+
 type GroupBy = { kind: "none" } | { kind: "bucket"; bucketMs: number } | { kind: "route" };
 
 async function aggregate(

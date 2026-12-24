@@ -17,6 +17,8 @@ model User {
   sessions            Session[]
   sentInvites         Invite[]
   passwordResetTokens PasswordResetToken[]
+  alertEmails         AlertEmail[]
+  alertMessages       AlertMessage[]
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 }
@@ -75,7 +77,7 @@ model Invite {
 }
 
 model Project {
-  id             String        @id @default(uuid())
+  id             String           @id @default(uuid())
   name           String
   organizationId String
   apiKeys        ApiKey[]
@@ -85,8 +87,12 @@ model Project {
   routeDays      RouteDay[]
   issues         Issue[]
   errorEvents    ErrorEvent[]
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  alertRules     AlertRule[]
+  alerts         Alert[]
+  alertEmails    AlertEmail[]
+  slack          SlackConnection?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -246,12 +252,14 @@ model Issue {
   lastSeenAt  DateTime    @db.Timestamptz(3)
   resolvedAt  DateTime?   @db.Timestamptz(3)
   regressedAt DateTime?   @db.Timestamptz(3)
+  alertDue    AlertKind? // set by ingest, cleared once an alert covers it
 
   project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
   occurrences ErrorEvent[]
 
   @@unique([projectId, fingerprint])
   @@index([projectId, lastSeenAt])
+  @@index([alertDue])
 }
 
 model ErrorEvent {
@@ -271,6 +279,101 @@ model ErrorEvent {
 
   @@index([issueId, startedAt])
   @@index([startedAt])
+}
+
+enum AlertKind {
+  ERROR_RATE
+  SLOW
+  NEW_ISSUE
+  REGRESSION
+}
+
+model AlertRule {
+  projectId     String
+  kind          AlertKind
+  enabled       Boolean   @default(true)
+  threshold     Float? // share of requests for ERROR_RATE, ms for SLOW
+  windowMinutes Int?
+  firingAlertId String? // null while everything is ok
+  quietUntil    DateTime? @db.Timestamptz(3)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, kind])
+}
+
+model Alert {
+  id            String    @id @default(uuid())
+  projectId     String
+  kind          AlertKind
+  startedAt     DateTime  @db.Timestamptz(3)
+  endedAt       DateTime? @db.Timestamptz(3)
+  value         Float?
+  threshold     Float?
+  windowMinutes Int?
+  issueCount    Int?
+  issues        Json? // the first few, as they were when the alert went out
+
+  project  Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  messages AlertMessage[]
+
+  @@index([projectId, startedAt])
+  @@index([startedAt])
+}
+
+enum AlertPhase {
+  START
+  END
+}
+
+enum AlertChannel {
+  SLACK
+  EMAIL
+}
+
+enum AlertMessageStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model AlertMessage {
+  id            String             @id @default(uuid())
+  alertId       String
+  phase         AlertPhase
+  channel       AlertChannel
+  userId        String? // who gets the email
+  status        AlertMessageStatus @default(PENDING)
+  attempts      Int                @default(0)
+  nextAttemptAt DateTime           @db.Timestamptz(3)
+
+  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([alertId])
+  @@index([userId])
+  @@index([status, nextAttemptAt])
+}
+
+model AlertEmail {
+  projectId String
+  userId    String
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model SlackConnection {
+  projectId    String   @id
+  encryptedUrl String
+  ending       String // last characters of the link, to tell two apart
+  error        String? // why the last message failed
+  createdAt    DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 
 enum Role {

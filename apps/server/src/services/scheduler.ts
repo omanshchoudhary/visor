@@ -189,13 +189,26 @@ export async function catchUp(now: Date, minutes: number): Promise<number> {
 export type SchedulerOptions = {
     intervalMs: number; // how often a tick fires
     lagMinutes: number; // how many closed minutes each tick recomputes
+    afterRoll?: (now: Date) => Promise<void>; // runs even when a minute failed to roll
 };
 
 export function createScheduler(options: SchedulerOptions): Scheduler {
     return createPeriodicJob({
         intervalMs: options.intervalMs,
         errorMessage: "rollup tick failed",
-        onTick: (now) => rollWindow(minutesToRoll(now, options.lagMinutes), now),
+        async onTick(now) {
+            const [rolled] = await Promise.allSettled([
+                rollWindow(minutesToRoll(now, options.lagMinutes), now),
+            ]);
+
+            await options.afterRoll?.(now).catch((error: unknown) => {
+                logger.error({ error }, "alert check failed");
+            });
+
+            if (rolled.status === "rejected") throw rolled.reason;
+
+            return rolled.value;
+        },
     });
 }
 

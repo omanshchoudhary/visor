@@ -82,6 +82,13 @@ export const signUpRateLimiter = createRateLimiter({
     message: "Too many sign-ups right now. Try again in a minute.",
 });
 
+// per project, the button is only there to try a connection
+export const testAlertRateLimiter = createRateLimiter({
+    capacity: 5,
+    refillPerSecond: 1 / 60,
+    message: "Too many test alerts. Try again in a minute.",
+});
+
 // per user, so nobody can use visor to send mail in bulk
 export const inviteRateLimiter = createRateLimiter({
     capacity: 20,
