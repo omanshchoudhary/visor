@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useParams } from "react-router";
 
@@ -17,6 +17,8 @@ import { Spinner } from "../components/spinner.tsx";
 import { Split } from "../components/split.tsx";
 import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
+const COPIED_MS = 2000;
+
 function canListKeys(role: Role | undefined): boolean {
     return role === "ADMIN" || role === "MEMBER";
 }
@@ -26,19 +28,34 @@ function formatDate(value: string | null): string {
 }
 
 function RevealedKey({ created, onDismiss }: { created: CreatedApiKey; onDismiss: () => void }) {
-    const [copied, setCopied] = useState(false);
+    const [copies, setCopies] = useState(0);
+    const box = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        box.current?.scrollIntoView({ block: "nearest" });
+    }, []);
+
+    useEffect(() => {
+        if (copies === 0) return;
+
+        const timer = setTimeout(() => setCopies(0), COPIED_MS);
+        return () => clearTimeout(timer);
+    }, [copies]);
 
     async function copy() {
         try {
             await navigator.clipboard.writeText(created.key);
-            setCopied(true);
+            setCopies((count) => count + 1);
         } catch {
-            setCopied(false);
+            setCopies(0);
         }
     }
 
     return (
-        <div className="flex flex-col gap-4 border border-accent-text bg-panel px-6 py-5">
+        <div
+            ref={box}
+            className="flex max-w-[420px] flex-col gap-4 border border-accent-text bg-panel px-6 py-5"
+        >
             <div className="flex flex-col gap-2">
                 <Label className="text-accent-text">Copy this key now</Label>
                 <p className="text-[13px] leading-[1.7] break-words text-fg-2">
@@ -46,16 +63,16 @@ function RevealedKey({ created, onDismiss }: { created: CreatedApiKey; onDismiss
                     it can never be read again, only revoked and replaced.
                 </p>
             </div>
-            <code className="overflow-x-auto border border-line-strong bg-window px-[18px] py-3.5 text-[13px] whitespace-nowrap text-fg">
+            <code className="border border-line-strong bg-window px-[18px] py-3.5 text-[13px] break-all text-fg">
                 {created.key}
             </code>
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-3">
                 <button
                     type="button"
                     onClick={() => void copy()}
                     className="bg-accent px-[22px] py-[13px] text-sm font-semibold text-accent-fg"
                 >
-                    {copied ? "Copied" : "Copy"}
+                    Copy
                 </button>
                 <button
                     type="button"
@@ -64,6 +81,9 @@ function RevealedKey({ created, onDismiss }: { created: CreatedApiKey; onDismiss
                 >
                     Done
                 </button>
+                <span role="status" className="text-[13px] text-accent-text">
+                    {copies === 0 ? "" : "Copied"}
+                </span>
             </div>
         </div>
     );
@@ -340,14 +360,6 @@ function ProjectPageContent({
                     {project.name}
                 </h1>
             </div>
-            {created === undefined ? null : (
-                <RevealedKey
-                    created={created}
-                    onDismiss={() => {
-                        setCreated(undefined);
-                    }}
-                />
-            )}
             <ProjectActivity
                 organizationId={organizationId ?? ""}
                 projectId={projectId ?? ""}
@@ -382,6 +394,15 @@ function ProjectPageContent({
                                     projectId={projectId ?? ""}
                                     onCreated={onCreated}
                                 />
+                                {created === undefined ? null : (
+                                    <RevealedKey
+                                        key={created.id}
+                                        created={created}
+                                        onDismiss={() => {
+                                            setCreated(undefined);
+                                        }}
+                                    />
+                                )}
                             </div>
                         ) : null
                     }
