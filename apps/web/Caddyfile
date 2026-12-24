@@ -1,4 +1,10 @@
-:80 {
+{
+    servers {
+        trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+    }
+}
+
+{$SITE_ADDRESS::80} {
     encode zstd gzip
 
     handle /health {
@@ -11,6 +17,7 @@
 
     handle {
         root * /srv
+        header Cache-Control no-cache
         try_files {path} /index.html
         file_server
     }

@@ -1,0 +1,11 @@
+services:
+  server:
+    environment:
+      TRUST_PROXY_HOPS: 2 # your proxy, then caddy
+
+  web:
+    environment:
+      SITE_ADDRESS: ":80"
+      TRUSTED_PROXIES: private_ranges
+    ports: !override
+      - "127.0.0.1:8080:80"

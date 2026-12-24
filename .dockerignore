@@ -6,10 +6,12 @@
 **/.env
 **/.env.*
 !**/.env.example
+*.backup
 apps/server/src/generated
 PRD.md
 PRD copy.md
 Dockerfile
 .dockerignore
-compose.yaml
+compose*.yaml
+docs
 .github
