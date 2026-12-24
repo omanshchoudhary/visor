@@ -1,0 +1,132 @@
+import request from "supertest";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { app } from "../app.ts";
+import { prisma } from "../db.ts";
+import { BAND_COUNT, bandFor, floorToMinute } from "../services/rollup.ts";
+import {
+    createApiKey,
+    createOrganization,
+    createProject,
+    signUp,
+    type Account,
+} from "../test/api.ts";
+import { resetDatabase } from "../test/database.ts";
+
+const MINUTE_MS = 60_000;
+
+function read(path: string, key?: string) {
+    const call = request(app).get(`/api/read${path}`);
+    return key === undefined ? call : call.set("Authorization", `Bearer ${key}`);
+}
+
+describe("read routes", () => {
+    let owner: Account;
+    let organizationId: string;
+    let projectId: string;
+    let readKey: { id: string; key: string };
+
+    beforeEach(async () => {
+        await resetDatabase();
+        owner = await signUp("owner@example.com");
+        organizationId = await createOrganization(owner, "Acme");
+        projectId = await createProject(owner, organizationId, "checkout-api");
+        readKey = await createApiKey(owner, organizationId, projectId, "READ");
+    });
+
+    async function traffic(id: string, requests: number, serverErrors: number, minutesAgo = 5) {
+        const latency = new Array<number>(BAND_COUNT).fill(0);
+        latency[bandFor(10_000)] = requests;
+
+        await prisma.routeMinute.create({
+            data: {
+                projectId: id,
+                minute: floorToMinute(new Date(Date.now() - minutesAgo * MINUTE_MS)),
+                route: "/orders/:id",
+                method: "GET",
+                requests,
+                clientErrors: 0,
+                serverErrors,
+                durationSumUs: BigInt(10_000 * requests),
+                durationMaxUs: 10_000,
+                latency,
+            },
+        });
+    }
+
+    it("answers the same overview as the dashboard", async () => {
+        await traffic(projectId, 40, 10);
+        await traffic(projectId, 20, 0, 90);
+
+        const agent = await read("/overview?range=1h", readKey.key);
+        const dashboard = await request(app)
+            .get(`/api/orgs/${organizationId}/projects/${projectId}/metrics/overview?range=1h`)
+            .set("Authorization", `Bearer ${owner.token}`);
+
+        expect(agent.status).toBe(200);
+        expect(agent.body).toMatchObject({
+            requests: 40,
+            errorRate: 0.25,
+            previous: { requests: 20 },
+        });
+        expect(agent.body).toEqual(dashboard.body);
+    });
+
+    it("only shows the project the key belongs to", async () => {
+        const otherId = await createProject(owner, organizationId, "search-api");
+        await traffic(otherId, 99, 99);
+        await traffic(projectId, 3, 0);
+
+        const response = await read(
+            `/overview?range=1h&projectId=${otherId}&organizationId=${organizationId}`,
+            readKey.key,
+        );
+
+        expect(response.body).toMatchObject({ requests: 3, errorRate: 0 });
+    });
+
+    it("answers every wrong key the same way", async () => {
+        const ingest = await createApiKey(owner, organizationId, projectId, "INGEST");
+        const revoked = await createApiKey(owner, organizationId, projectId, "READ");
+        await prisma.apiKey.update({
+            where: { id: revoked.id },
+            data: { revokedAt: new Date() },
+        });
+
+        for (const key of [undefined, "visor_read_unknown", ingest.key, revoked.key, owner.token]) {
+            const response = await read("/overview", key);
+
+            expect(response.status).toBe(401);
+            expect(response.body).toEqual({ error: "Invalid api key" });
+        }
+    });
+
+    it("doesn't open any other door with a read key", async () => {
+        const authorization = `Bearer ${readKey.key}`;
+        const project = `/api/orgs/${organizationId}/projects/${projectId}`;
+        const answers = await Promise.all([
+            request(app).get(`${project}/metrics/overview`).set("Authorization", authorization),
+            request(app).delete(project).set("Authorization", authorization),
+            request(app)
+                .post("/api/deploys")
+                .set("Authorization", authorization)
+                .send({ version: "v1" }),
+        ]);
+
+        expect(answers.map((answer) => answer.status)).toEqual([401, 401, 401]);
+        expect(await prisma.project.count()).toBe(1);
+    });
+
+    it("records when the key was last used", async () => {
+        await read("/overview", readKey.key);
+
+        const { lastUsedAt } = await prisma.apiKey.findUniqueOrThrow({
+            where: { id: readKey.id },
+        });
+        expect(lastUsedAt).not.toBeNull();
+    });
+
+    it("rejects an unknown range", async () => {
+        expect((await read("/overview?range=99y", readKey.key)).status).toBe(400);
+    });
+});

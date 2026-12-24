@@ -6,7 +6,7 @@ import { config } from "../config.ts";
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
-import { authenticateApiKey } from "./access.ts";
+import { authenticateApiKey, markKeyUsed } from "./access.ts";
 import { isPrismaError } from "./helpers.ts";
 import { culpritOf, fingerprintOf, parseStack } from "./issues.ts";
 import type { StackFrame } from "./issues.ts";
@@ -44,7 +44,6 @@ function secondsUntilUtcMidnight(now: number): number {
     return Math.ceil((midnight.getTime() - now) / 1000);
 }
 
-const LAST_USED_THROTTLE_MS = 60_000;
 const MINUTE_MS = 60_000;
 
 // minutes the scheduler has already rolled for the last time, a margin of one minute early
@@ -335,12 +334,7 @@ export async function storeBatch(
         throw error;
     });
 
-    if (lastUsedAt === null || receivedAt - lastUsedAt.getTime() >= LAST_USED_THROTTLE_MS) {
-        await prisma.apiKey.updateMany({
-            where: { id: apiKeyId },
-            data: { lastUsedAt: new Date(receivedAt) },
-        });
-    }
+    await markKeyUsed({ apiKeyId, lastUsedAt }, receivedAt);
 
     return { received: count, stored };
 }

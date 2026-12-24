@@ -3,6 +3,8 @@ import { HttpError } from "../errors.ts";
 import type { ApiKeyType, Role } from "../generated/prisma/client.ts";
 import { hashToken } from "./tokens.ts";
 
+const LAST_USED_THROTTLE_MS = 60_000;
+
 const roleRank: Record<Role, number> = {
     VIEWER: 0,
     MEMBER: 1,
@@ -73,4 +75,16 @@ export async function authenticateApiKey(
         dailyEventLimit: apiKey.project.organization.dailyEventLimit,
         lastUsedAt: apiKey.lastUsedAt,
     };
+}
+
+export async function markKeyUsed(
+    { apiKeyId, lastUsedAt }: Pick<AuthenticatedApiKey, "apiKeyId" | "lastUsedAt">,
+    now: number,
+): Promise<void> {
+    if (lastUsedAt !== null && now - lastUsedAt.getTime() < LAST_USED_THROTTLE_MS) return;
+
+    await prisma.apiKey.updateMany({
+        where: { id: apiKeyId },
+        data: { lastUsedAt: new Date(now) },
+    });
 }

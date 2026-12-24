@@ -9,7 +9,7 @@ type ProjectParams = {
     projectId: string;
 };
 
-const rangeSchema = z.object({
+export const rangeSchema = z.object({
     range: z.enum(metrics.RANGES).default("24h"),
 });
 

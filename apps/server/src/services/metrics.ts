@@ -316,6 +316,14 @@ export async function getOverview(
 ): Promise<Overview> {
     await authorize(actorUserId, organizationId, projectId);
 
+    return readOverview(projectId, range, now);
+}
+
+export async function readOverview(
+    projectId: string,
+    range: Range,
+    now = new Date(),
+): Promise<Overview> {
     const window = windowFor(range, now);
     const length = PLANS[range].lengthMs;
     const previousWindow = { from: new Date(window.from.getTime() - length), to: window.from };
