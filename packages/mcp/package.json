@@ -1,18 +1,37 @@
 {
   "name": "@visorhq/mcp",
   "version": "0.0.0",
-  "description": "MCP server that lets coding agents read Visor data",
+  "description": "MCP server for Visor. Lets a coding agent read your API's errors, slow routes and deploys.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "monitoring",
+    "api-monitoring",
+    "error-tracking",
+    "observability",
+    "express"
+  ],
+  "homepage": "https://visorhq.vercel.app",
+  "bugs": {
+    "url": "https://github.com/omanshchoudhary/visor/issues"
+  },
+  "author": "Omansh Choudhary",
   "license": "MIT",
   "type": "module",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+  "bin": {
+    "visor-mcp": "./dist/index.mjs"
   },
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "prepack": "tsdown"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -22,9 +41,11 @@
     "directory": "packages/mcp"
   },
   "dependencies": {
-    "@visorhq/contract": "workspace:*"
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.20.5"
+    "@types/node": "^22.20.5",
+    "tsdown": "0.23.8"
   }
 }
