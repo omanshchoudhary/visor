@@ -133,6 +133,10 @@ Then open your agent in your project and ask "is anything failing in production?
 | Your coding agent     | Pastes from your terminal | Sometimes, through a plugin    | Read-only MCP                  |
 | Cost                  | Your time                 | Per host or per seat           | Free, open source              |
 
+## Self-hosting
+
+One command starts Postgres, the server and the dashboard on your own machine, with HTTPS. The [self-hosting guide](docs/self-hosting.md) goes from an empty server to the first event, and covers settings, backups and updates.
+
 ## Running it locally
 
 Requires Node 26 (see `.nvmrc`), pnpm 12 and Docker.
@@ -172,7 +176,7 @@ pnpm --filter @visorhq/server loadtest --duration 300 --rate 1000 --batch 50
 
 Ingest is rate limited per key, 500 events/s by default, so raise `INGEST_EVENTS_PER_SECOND` on the server before asking for more than that.
 
-Logins are limited to 10 tries per account from one address, then one a minute, and to 100 tries per account from all addresses together, then 10 a minute. Sign-ups are limited to 50 at once across the server, then 6 a minute, and invites to 20 per user, then 20 an hour.
+Logins are limited to 10 tries per account from one address, then one a minute, and to 100 tries per account from all addresses together, then 10 a minute. Set `SIGN_UPS=invite` to let only the first account and invited people sign up. Sign-ups are limited to 50 at once across the server, then 6 a minute, and invites to 20 per user, then 20 an hour.
 
 If the server runs behind proxies, set `TRUST_PROXY_HOPS` to the number of proxies every request passes through, so the login limit can tell visitors apart (default 0, `compose.yaml` sets 1 for Caddy). A number that is too high lets visitors fake their address.
 
