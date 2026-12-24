@@ -4,10 +4,12 @@ import { SignJWT } from "jose";
 import { config } from "../config.ts";
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
+import type { Prisma } from "../generated/prisma/client.ts";
 import { normalizeEmail, throwIfConflict } from "./helpers.ts";
 import { sendMail } from "./mailer.ts";
 import { accountLoginRateLimiter, loginRateLimiter, signUpRateLimiter } from "./rate-limit.ts";
 import { hashToken, randomToken } from "./tokens.ts";
+import { inSerializableTransaction } from "./transactions.ts";
 
 const ACCESS_TOKEN_TTL = "15m";
 const DUMMY_PASSWORD_HASH =
@@ -42,6 +44,7 @@ export type RegisterInput = {
     email: string;
     name: string;
     password: string;
+    inviteToken?: string | undefined;
 };
 
 export type LoginInput = {
@@ -49,14 +52,45 @@ export type LoginInput = {
     password: string;
 };
 
+// the first account needs no invite, or nobody could ever get in
+async function requireInvite(
+    tx: Prisma.TransactionClient,
+    email: string,
+    inviteToken: string | undefined,
+): Promise<void> {
+    if ((await tx.user.findFirst({ select: { id: true } })) === null) {
+        return;
+    }
+
+    const invite =
+        inviteToken === undefined
+            ? null
+            : await tx.invite.findFirst({
+                  where: {
+                      tokenHash: hashToken(inviteToken),
+                      email,
+                      acceptedAt: null,
+                      expiresAt: { gt: new Date() },
+                  },
+                  select: { id: true },
+              });
+
+    if (invite === null) {
+        throw new HttpError(
+            403,
+            "Sign-ups are by invite only. Open the link in your invite email and use the address it was sent to, or ask for a new invite.",
+        );
+    }
+}
+
 export async function registerUser(input: RegisterInput): Promise<PublicUser> {
     signUpRateLimiter.consume("all", 1);
 
     const email = normalizeEmail(input.email);
     const passwordHash = await hash(input.password);
 
-    try {
-        return await prisma.user.create({
+    const create = (tx: Prisma.TransactionClient) =>
+        tx.user.create({
             data: {
                 email,
                 name: input.name,
@@ -67,6 +101,16 @@ export async function registerUser(input: RegisterInput): Promise<PublicUser> {
                 email: true,
                 name: true,
             },
+        });
+
+    try {
+        if (config.SIGN_UPS === "open") {
+            return await create(prisma);
+        }
+
+        return await inSerializableTransaction(async (tx) => {
+            await requireInvite(tx, email, input.inviteToken);
+            return create(tx);
         });
     } catch (error) {
         throwIfConflict(error, "Email already taken");

@@ -18,6 +18,10 @@ export function Register() {
         from?: { pathname?: string; search?: string };
     } | null;
     const from = `${state?.from?.pathname ?? "/"}${state?.from?.search ?? ""}`;
+    const inviteToken =
+        state?.from?.pathname === "/invites/accept"
+            ? (new URLSearchParams(state.from.search).get("token") ?? undefined)
+            : undefined;
 
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
@@ -35,7 +39,7 @@ export function Register() {
         setSubmitting(true);
 
         try {
-            await api.post("/auth/register", { email, name, password });
+            await api.post("/auth/register", { email, name, password, inviteToken });
             await login(email, password);
             await navigate(from, { replace: true });
         } catch (caught) {

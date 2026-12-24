@@ -20,6 +20,7 @@ const registerSchema = z.object({
     email: emailSchema,
     name: nameSchema,
     password: z.string().min(8),
+    inviteToken: z.string().min(1).optional(),
 });
 
 const loginSchema = z.object({
