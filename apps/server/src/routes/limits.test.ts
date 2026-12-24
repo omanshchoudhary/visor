@@ -96,6 +96,13 @@ describe("limits", () => {
         expect((await create("x".repeat(100))).status).toBe(201);
         expect((await create("x".repeat(101))).status).toBe(400);
         expect((await create("a\0b")).status).toBe(400);
+
+        const organizationId = await createOrganization(owner, "Acme");
+        const project = await request(app)
+            .post(`/api/orgs/${organizationId}/projects`)
+            .set("Authorization", `Bearer ${owner.token}`)
+            .send({ name: "x".repeat(101) });
+        expect(project.status).toBe(400);
     });
 
     it("answers 400, not 500, to a null byte in the address", async () => {

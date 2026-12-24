@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { authenticatedUserId } from "../middleware/require-auth.ts";
 import * as projects from "../services/projects.ts";
+import { nameSchema } from "../validation.ts";
 
 type OrganizationParams = {
     organizationId: string;
@@ -14,7 +15,7 @@ type ProjectParams = {
 };
 
 const projectSchema = z.object({
-    name: z.string().trim().min(1),
+    name: nameSchema,
 });
 
 export const createProject: RequestHandler<OrganizationParams> = async (req, res) => {
