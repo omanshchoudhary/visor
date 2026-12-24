@@ -147,7 +147,7 @@ function CreateApiKey({ organizationId, projectId, onCreated }: CreateApiKeyProp
                     className={FIELD_CLASS}
                 >
                     <option value="INGEST">Ingest: write only, for the SDK</option>
-                    <option value="READ">Read: read only, for MCP (coming soon)</option>
+                    <option value="READ">Read: read only, for your coding agent</option>
                 </select>
             </div>
             {error === undefined ? null : (
@@ -414,7 +414,7 @@ function ProjectPageContent({
                     ) : keys === undefined || keys.length === 0 ? (
                         <p className="max-w-[520px] text-sm leading-[1.75] text-fg-2">
                             {role === "ADMIN"
-                                ? "No keys yet. An ingest key lets the SDK send events. A read key is for the MCP server, which is coming soon."
+                                ? "No keys yet. An ingest key lets the SDK send events. A read key lets your coding agent read this project over MCP."
                                 : "No keys yet. An admin of this organization can create one."}
                         </p>
                     ) : (
