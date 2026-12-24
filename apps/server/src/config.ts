@@ -7,6 +7,7 @@ const schema = z.object({
     AUTH_SECRET: z.string().min(32),
     APP_URL: z.url().default("http://localhost:5173"),
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+    PROXY_SECRET: z.string().min(32).optional(),
     INGEST_EVENTS_PER_SECOND: z.coerce.number().int().positive().default(500),
     INGEST_BURST: z.coerce.number().int().positive().default(2000),
     INGEST_DAILY_EVENT_LIMIT: z.coerce.number().int().positive().optional(),

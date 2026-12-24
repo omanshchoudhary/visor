@@ -176,6 +176,8 @@ Logins are limited to 10 tries per account from one address, then one a minute, 
 
 If the server runs behind proxies, set `TRUST_PROXY_HOPS` to the number of proxies every request passes through, so the login limit can tell visitors apart (default 0, `compose.yaml` sets 1 for Caddy). A number that is too high lets visitors fake their address.
 
+If a CDN or host in front of the server can't be counted that way, set `PROXY_SECRET` (32 characters or more) and let it send the same value in the `X-Visor-Proxy-Secret` header. The first address in `X-Forwarded-For` is then trusted, but only on requests with the right secret. The proxy has to replace that header, not add to what the visitor sent. The hosted demo does this in [`apps/web/vercel.json`](apps/web/vercel.json).
+
 There is no daily event limit unless you set one. `INGEST_DAILY_EVENT_LIMIT` caps how many events each organization can send per UTC day; once it's reached, ingest answers 429 with `Retry-After` until midnight and the SDK pauses until then.
 
 Old data is deleted every hour in small batches: raw events, errors and minute rollups after 7 days, hour rollups and past alerts after 90 days, and day rollups after 365 days. Change them with `RETENTION_EVENTS_DAYS`, `RETENTION_MINUTES_DAYS`, `RETENTION_HOURS_DAYS` and `RETENTION_DAYS_DAYS`.
