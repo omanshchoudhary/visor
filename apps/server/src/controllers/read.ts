@@ -2,10 +2,18 @@ import type { RequestHandler } from "express";
 
 import { authenticatedProjectId } from "../middleware/require-read-key.ts";
 import * as metrics from "../services/metrics.ts";
+import * as issues from "../services/project-issues.ts";
+import { listSchema } from "./issues.ts";
 import { rangeSchema } from "./metrics.ts";
 
 export const getOverview: RequestHandler = async (req, res) => {
     const { range } = rangeSchema.parse(req.query);
     const overview = await metrics.readOverview(authenticatedProjectId(req), range);
     res.status(200).json(overview);
+};
+
+export const listIssues: RequestHandler = async (req, res) => {
+    const { range, status } = listSchema.parse(req.query);
+    const list = await issues.readIssues(authenticatedProjectId(req), status, range);
+    res.status(200).json(list);
 };

@@ -106,3 +106,51 @@ describe("project_health", () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 });
+
+describe("list_issues", () => {
+    const bug = (id: number) => ({
+        id: `bug-${id}`,
+        type: "TypeError",
+        message: "x".repeat(500),
+        culprit: "total (src/total.ts)",
+        status: "open",
+        regressed: false,
+        rangeCount: 40 - id,
+        totalCount: 90,
+        firstSeenAt: "2026-12-24T10:00:00.000Z",
+        lastSeenAt: "2026-12-24T11:00:00.000Z",
+        trend: new Array<number>(24).fill(1),
+    });
+
+    it("keeps the ten most frequent and leaves out what only a chart needs", async () => {
+        const issues = Array.from({ length: 14 }, (_, id) => bug(id));
+        const fetch = visorAnswers({ openCount: 14, resolvedCount: 3, keptDays: 7, issues });
+        const list = (await read("list_issues", { range: "1h" })) as {
+            issues: Record<string, unknown>[];
+            notShown: number;
+        };
+
+        expect(fetch.mock.calls[0]?.[0]).toBe(
+            "https://visor.test/api/read/issues?range=1h&status=open",
+        );
+        expect(list.issues).toHaveLength(10);
+        expect(list.notShown).toBe(4);
+        expect(list.issues[0]).toEqual({
+            id: "bug-0",
+            type: "TypeError",
+            message: `${"x".repeat(200)}…`,
+            culprit: "total (src/total.ts)",
+            regressed: false,
+            errorsInRange: 40,
+            errorsTotal: 90,
+            firstSeenAt: "2026-12-24T10:00:00.000Z",
+            lastSeenAt: "2026-12-24T11:00:00.000Z",
+        });
+    });
+
+    it("counts resolved bugs when asked for them", async () => {
+        visorAnswers({ openCount: 14, resolvedCount: 1, issues: [bug(1)] });
+
+        expect(await read("list_issues", { status: "resolved" })).toMatchObject({ notShown: 0 });
+    });
+});

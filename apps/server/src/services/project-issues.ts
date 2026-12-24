@@ -128,6 +128,15 @@ export async function listIssues(
 ): Promise<IssueList> {
     await authorize(actorUserId, organizationId, projectId);
 
+    return readIssues(projectId, status, range, now);
+}
+
+export async function readIssues(
+    projectId: string,
+    status: IssueState,
+    range: Range,
+    now = new Date(),
+): Promise<IssueList> {
     const { from, to } = windowFor(range, now);
     const [counts, rows] = await Promise.all([
         prisma.issue.groupBy({ by: ["status"], where: { projectId }, _count: true }),

@@ -18,7 +18,7 @@ const rangeSchema = z.object({
     range: z.enum(RANGES).default("24h"),
 });
 
-const listSchema = rangeSchema.extend({
+export const listSchema = rangeSchema.extend({
     status: z.enum(["open", "resolved"]).default("open"),
 });
 

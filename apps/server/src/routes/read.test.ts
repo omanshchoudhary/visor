@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -128,5 +130,58 @@ describe("read routes", () => {
 
     it("rejects an unknown range", async () => {
         expect((await read("/overview?range=99y", readKey.key)).status).toBe(400);
+    });
+
+    async function bug(name: string, project = projectId): Promise<string> {
+        const now = new Date();
+        const issue = await prisma.issue.create({
+            data: {
+                projectId: project,
+                fingerprint: name,
+                type: "TypeError",
+                message: name,
+                culprit: `${name} (src/${name}.ts)`,
+                count: 1,
+                firstSeenAt: now,
+                lastSeenAt: now,
+            },
+        });
+        await prisma.errorEvent.create({
+            data: {
+                id: randomUUID(),
+                projectId: project,
+                issueId: issue.id,
+                method: "POST",
+                route: "/pay",
+                type: "TypeError",
+                message: name,
+                stack: [{ function: name, file: `src/${name}.ts`, line: 4, column: 2, app: true }],
+                startedAt: now,
+            },
+        });
+
+        return issue.id;
+    }
+
+    function dashboard(path: string) {
+        return request(app)
+            .get(`/api/orgs/${organizationId}/projects/${projectId}${path}`)
+            .set("Authorization", `Bearer ${owner.token}`);
+    }
+
+    it("lists the same bugs as the dashboard, and none from other projects", async () => {
+        const otherId = await createProject(owner, organizationId, "search-api");
+        await bug("mine");
+        await bug("theirs", otherId);
+
+        const agent = await read("/issues", readKey.key);
+
+        expect(agent.status).toBe(200);
+        expect(agent.body).toMatchObject({ openCount: 1, issues: [{ message: "mine" }] });
+        expect(agent.body).toEqual((await dashboard("/issues")).body);
+        expect((await read("/issues?status=resolved", readKey.key)).body).toMatchObject({
+            resolvedCount: 0,
+            issues: [],
+        });
     });
 });
