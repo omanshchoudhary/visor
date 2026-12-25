@@ -22,8 +22,8 @@ app.disable("x-powered-by");
 app.set("trust proxy", config.TRUST_PROXY_HOPS);
 app.use(httpLogger);
 app.use(rejectNullBytes);
-app.use("/api/ingest", express.json({ limit: "4mb" }));
-app.use(express.json());
+app.use("/api/ingest", express.json({ limit: "4mb", inflate: false }));
+app.use(express.json({ inflate: false }));
 app.use(cookieParser());
 
 app.get("/health", healthHandler);

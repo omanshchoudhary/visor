@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -510,6 +511,17 @@ describe("POST /api/ingest", () => {
             .send({ padding: "x".repeat(110_000) });
 
         expect(response.status).toBe(413);
+    });
+
+    it.each(["/api/ingest", "/api/auth/login"])("refuses a compressed body on %s", async (path) => {
+        const response = await request(app)
+            .post(path)
+            .set("Content-Type", "application/json")
+            .set("Content-Encoding", "gzip")
+            .serialize((body: string) => body)
+            .send(gzipSync("{}"));
+
+        expect(response.status).toBe(415);
     });
 
     it("stores request events and errors from the same batch", async () => {
