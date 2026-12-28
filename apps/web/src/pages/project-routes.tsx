@@ -64,7 +64,8 @@ function RoutesContent({
     );
 
     function update(next: TableState) {
-        setParams((current) => writeTableState(current, next), { replace: true });
+        // a slower update would lose letters while typing
+        setParams((current) => writeTableState(current, next), { replace: true, flushSync: true });
     }
 
     return (
