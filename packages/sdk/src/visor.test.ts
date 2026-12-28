@@ -476,6 +476,21 @@ describe("visor on shutdown", () => {
         ]);
     });
 
+    it("leaves the exit to a host handler that was added first and runs once", async () => {
+        const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+        const target = await receiver();
+        process.once("SIGTERM", () => undefined);
+        await queued(target);
+
+        process.emit("SIGTERM", "SIGTERM");
+
+        await vi.waitFor(() => {
+            expect(target.batches.flat()).toHaveLength(1);
+        });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(kill).not.toHaveBeenCalled();
+    });
+
     it("reports no deploy after the signal when the host is still finishing", async () => {
         vi.useFakeTimers({ toFake: ["setTimeout"] });
         const reported = vi.fn();

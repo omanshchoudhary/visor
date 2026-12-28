@@ -116,7 +116,8 @@ export function visor(options: VisorOptions): Visor {
     }
 
     if (options.flushOnExit ?? true) {
-        for (const signal of SHUTDOWN_SIGNALS) process.on(signal, onSignal);
+        // first in line, because a once listener is already gone when the ones after it run
+        for (const signal of SHUTDOWN_SIGNALS) process.prependListener(signal, onSignal);
     }
 
     return Object.assign(middleware, {
