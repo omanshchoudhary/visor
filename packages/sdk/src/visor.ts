@@ -18,7 +18,7 @@ export type VisorOptions = {
     maxRetries?: number; // default 3
     onError?: (error: Error) => void; // called once per outage
     flushOnExit?: boolean; // default true, sends what is queued on SIGTERM or SIGINT
-    version?: string | false; // default is the commit your host sets, false reports no deploys
+    version?: string | false | undefined; // default is the commit your host sets, false reports no deploys
 };
 
 const SHUTDOWN_SIGNALS = ["SIGTERM", "SIGINT"] as const;
