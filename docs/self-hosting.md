@@ -102,7 +102,7 @@ docker compose up -d --build --pull always
 docker builder prune -af
 ```
 
-Database changes are applied when the server starts. Visor is away for a few seconds. The SDK waits and sends again, so a short gap like that doesn't lose events. The last command deletes what the build leaves on the disk.
+Database changes are applied when the server starts. Visor is away for about 10 seconds. The SDK tries again for about 3 seconds, so some requests and errors from that gap are not recorded. Your app itself doesn't notice. The last command deletes what the build leaves on the disk.
 
 To go back to the version before, check it out with git, run `docker compose up -d --build` and restore the backup you made before the update.
 
