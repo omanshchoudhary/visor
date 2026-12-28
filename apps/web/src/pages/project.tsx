@@ -340,14 +340,22 @@ function ProjectPageContent({
 
     if (error !== undefined) {
         return (
-            <p role="alert" className="text-[13px] text-critical">
-                {error}
-            </p>
+            <>
+                <h1 className="sr-only">Project</h1>
+                <p role="alert" className="text-[13px] text-critical">
+                    {error}
+                </p>
+            </>
         );
     }
 
     if (project === undefined) {
-        return <Spinner label="Loading project..." />;
+        return (
+            <>
+                <h1 className="sr-only">Project</h1>
+                <Spinner label="Loading project..." />
+            </>
+        );
     }
 
     const loadingKeys = canListKeys(role) && keys === undefined && keysError === undefined;

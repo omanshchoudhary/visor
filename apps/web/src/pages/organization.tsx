@@ -275,9 +275,12 @@ export function OrganizationPage() {
 
     if (error !== undefined && error.organizationId === organizationId) {
         return (
-            <p role="alert" className="text-[13px] text-critical">
-                {error.message}
-            </p>
+            <>
+                <h1 className="sr-only">Organization</h1>
+                <p role="alert" className="text-[13px] text-critical">
+                    {error.message}
+                </p>
+            </>
         );
     }
 
@@ -289,7 +292,12 @@ export function OrganizationPage() {
         members === undefined ||
         (organization.role === "ADMIN" && invites === undefined)
     ) {
-        return <Spinner label="Loading organization..." />;
+        return (
+            <>
+                <h1 className="sr-only">Organization</h1>
+                <Spinner label="Loading organization..." />
+            </>
+        );
     }
 
     const pendingInvites = invites ?? [];

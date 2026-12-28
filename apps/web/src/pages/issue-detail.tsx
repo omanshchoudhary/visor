@@ -116,6 +116,7 @@ function IssueContent({ organizationId, projectId, issueId }: IssueIds) {
     if (shown === undefined) {
         return (
             <section className="flex flex-col gap-4">
+                <h1 className="sr-only">Issue</h1>
                 {back}
                 {loading || error === undefined ? (
                     <Spinner label="Loading issue..." />

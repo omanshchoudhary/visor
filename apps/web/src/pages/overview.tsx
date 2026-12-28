@@ -104,14 +104,22 @@ export function Overview() {
 
     if (error !== undefined) {
         return (
-            <p role="alert" className="text-[13px] text-critical">
-                {error}
-            </p>
+            <>
+                <h1 className="sr-only">Organizations</h1>
+                <p role="alert" className="text-[13px] text-critical">
+                    {error}
+                </p>
+            </>
         );
     }
 
     if (organizations === undefined) {
-        return <Spinner label="Loading organizations..." />;
+        return (
+            <>
+                <h1 className="sr-only">Organizations</h1>
+                <Spinner label="Loading organizations..." />
+            </>
+        );
     }
 
     if (organizations.length === 0) {
@@ -141,7 +149,7 @@ export function Overview() {
             }
         >
             <div className="flex flex-col gap-4">
-                <Label>Organizations</Label>
+                <h1 className="label">Organizations</h1>
                 <ul className="flex flex-col border-t border-line">
                     {organizations.map((organization) => (
                         <li

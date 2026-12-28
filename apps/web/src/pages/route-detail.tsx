@@ -45,6 +45,7 @@ export function RouteDetailPage() {
     if (method === "" || route === "") {
         return (
             <section className="flex flex-col gap-4">
+                <h1 className="sr-only">Route</h1>
                 {back}
                 <p role="alert" className="text-[13px] text-critical">
                     This link is missing a method or route. Pick one from the routes list.
