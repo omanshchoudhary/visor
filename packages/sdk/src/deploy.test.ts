@@ -129,6 +129,15 @@ describe("reportDeploy", () => {
         ]);
     });
 
+    it("sends the version when the key was read from a file that ends in a newline", async () => {
+        const visor = await receiver(201);
+
+        report(visor.url, { key: "visor_ingest_abc\n" });
+        await quiet();
+
+        expect(visor.received.map((request) => request.key)).toEqual(["Bearer visor_ingest_abc"]);
+    });
+
     it.each<[string, Reply]>([
         ["a 500", 500],
         ["a 429", 429],

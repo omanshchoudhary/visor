@@ -55,7 +55,7 @@ function post(
             method: "POST",
             headers: {
                 "content-type": "application/json",
-                authorization: `Bearer ${options.key}`,
+                authorization: `Bearer ${options.key.trim()}`,
             },
             signal,
         });
