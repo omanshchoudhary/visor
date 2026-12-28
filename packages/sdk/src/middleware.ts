@@ -4,7 +4,7 @@ import type { RequestEvent } from "@visorhq/contract";
 
 import { randomUUID } from "node:crypto";
 
-import { routeTemplate } from "./route.ts";
+import { routeTemplate, watchRoute } from "./route.ts";
 
 type RecordEvent = (event: RequestEvent) => void;
 
@@ -54,6 +54,7 @@ export function createRequestMiddleware(options: RequestMiddlewareOptions): Requ
             }
         };
 
+        watchRoute(req);
         res.once("finish", emitTelemetry);
         res.once("close", emitTelemetry);
 

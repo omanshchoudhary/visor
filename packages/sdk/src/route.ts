@@ -2,6 +2,28 @@ import type { Request } from "express";
 
 export const UNMATCHED_ROUTE = "unmatched";
 
+type Match = { route: unknown; baseUrl: string; params: Request["params"] };
+
+const matches = new WeakMap<object, Match>();
+
+const WATCHED_ROUTE: PropertyDescriptor & ThisType<Request> = {
+    configurable: true,
+    enumerable: true,
+    get() {
+        return matches.get(this)?.route;
+    },
+    set(route: unknown) {
+        matches.set(this, { route, baseUrl: this.baseUrl, params: this.params });
+    },
+};
+
+// a router puts baseUrl and params back before an error is handled, so keep what the route saw
+export function watchRoute(req: Request): void {
+    const route: unknown = req.route;
+    Object.defineProperty(req, "route", WATCHED_ROUTE);
+    if (route !== undefined) req.route = route;
+}
+
 function escapeRegExp(value: string): string {
     return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -44,10 +66,12 @@ export function routeTemplate(req: Request): string {
         return UNMATCHED_ROUTE;
     }
 
+    const { baseUrl, params } = matches.get(req) ?? req;
+
     // baseUrl carries live values, params maps them back to their names
-    let base = req.baseUrl ?? "";
-    if (base.length > 0 && req.params) {
-        for (const [name, value] of Object.entries(req.params)) {
+    let base = baseUrl ?? "";
+    if (base.length > 0 && params) {
+        for (const [name, value] of Object.entries(params)) {
             if (typeof value === "string") {
                 base = replaceParamSegment(base, value, name);
             } else if (Array.isArray(value) && value.length > 0) {

@@ -107,6 +107,31 @@ describe.each(EXPRESS_VERSIONS)("createRequestMiddleware on %s", (_name, express
         expect(events[0]?.statusCode).toBe(500);
     });
 
+    it("keeps the mount path when a route in a mounted router fails", async () => {
+        const events = await collect((app) => {
+            const projects = express.Router({ mergeParams: true });
+            projects.get("/:projectId", () => {
+                throw new Error("boom");
+            });
+            app.use("/api/orgs/:organizationId/projects", projects);
+        }, "/api/orgs/acme/projects/7b2d");
+
+        expect(events[0]?.route).toBe("/api/orgs/:organizationId/projects/:projectId");
+        expect(events[0]?.statusCode).toBe(500);
+    });
+
+    it("leaves the route readable for the host app", async () => {
+        let seen: unknown;
+        await collect((app) => {
+            app.get("/users/:id", (req, res) => {
+                seen = (req.route as { path: string }).path;
+                res.sendStatus(200);
+            });
+        }, "/users/42");
+
+        expect(seen).toBe("/users/:id");
+    });
+
     it("records a request exactly once even though finish and close both fire", async () => {
         const events = await collect((app) => {
             app.get("/health", (_req, res) => {

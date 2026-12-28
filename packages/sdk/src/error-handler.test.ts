@@ -6,6 +6,7 @@ import type { ErrorEvent } from "@visorhq/contract";
 
 import { createErrorHandler } from "./error-handler.ts";
 import { EXPRESS_VERSIONS, type ExpressLib } from "./express-versions.ts";
+import { createRequestMiddleware } from "./middleware.ts";
 
 function raise(value: unknown): never {
     throw value as Error;
@@ -75,6 +76,19 @@ describe.each(EXPRESS_VERSIONS)("createErrorHandler on %s", (name, express: Expr
         expect(events[0]?.stack.includes(process.cwd())).toBe(false);
         expect(events[0]?.stack).toMatch(/error-handler\.test\.ts:\d+:\d+/);
         expect(events[0]?.stack.startsWith("Error: missing")).toBe(true);
+    });
+
+    it("keeps the mount path of a router in the route", async () => {
+        const { events } = await run((app) => {
+            const users = express.Router();
+            users.get("/:id", () => {
+                throw new Error("missing");
+            });
+            app.use(createRequestMiddleware({ record: () => undefined }));
+            app.use("/api/users", users);
+        }, "/api/users/42");
+
+        expect(events[0]?.route).toBe("/api/users/:id");
     });
 
     it("records an error passed to next", async () => {
