@@ -88,7 +88,8 @@ function useRole(organizationId: string): Role | undefined {
 function IssueContent({ organizationId, projectId, issueId }: IssueIds) {
     const [range, setRange] = useRange();
     const role = useRole(organizationId);
-    const { data, error, loading } = useRefreshing(range, async () => {
+    const [version, setVersion] = useState(0);
+    const { data, error, loading } = useRefreshing(`${range}:${version}`, async () => {
         const [detail, deploys] = await Promise.all([
             getIssue(organizationId, projectId, issueId, range),
             listDeployMarks(organizationId, projectId, range),
@@ -152,6 +153,7 @@ function IssueContent({ organizationId, projectId, issueId }: IssueIds) {
                 role={role}
                 onChange={async (status) => {
                     setChanged(await setIssueStatus(organizationId, projectId, issueId, status));
+                    setVersion((current) => current + 1);
                 }}
             />
             {error === undefined ? null : (
