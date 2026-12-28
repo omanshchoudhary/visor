@@ -78,6 +78,12 @@ describe("delta", () => {
         expect(delta(100, 100, true)).toEqual({ label: "0.0%", tone: "neutral" });
     });
 
+    it("is neutral when the change is too small to show", () => {
+        expect(delta(99.99, 100, true)).toEqual({ label: "0.0%", tone: "neutral" });
+        expect(delta(100.04, 100, true)).toEqual({ label: "0.0%", tone: "neutral" });
+        expect(delta(99.9, 100, true)).toEqual({ label: "-0.1%", tone: "good" });
+    });
+
     it("handles an empty previous period", () => {
         expect(delta(0, 0, true)).toEqual({ label: "No change", tone: "neutral" });
         expect(delta(5, 0, true)).toEqual({ label: "New", tone: "neutral" });

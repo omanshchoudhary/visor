@@ -48,7 +48,8 @@ export function delta(current: number, previous: number, higherIsBad: boolean): 
     }
 
     const percent = Math.abs((difference / previous) * 100);
-    const sign = difference > 0 ? "+" : difference < 0 ? "-" : "";
+    const size = percent.toFixed(percent < 10 ? 1 : 0);
+    if (size === "0.0") return { label: "0.0%", tone: "neutral" };
 
-    return { label: `${sign}${percent.toFixed(percent < 10 ? 1 : 0)}%`, tone };
+    return { label: `${difference > 0 ? "+" : "-"}${size}%`, tone };
 }
