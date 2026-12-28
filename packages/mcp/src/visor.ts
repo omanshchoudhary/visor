@@ -25,6 +25,12 @@ export async function askVisor<T>(visor: Visor, path: string, shape: z.ZodType<T
     });
     const body: unknown = await response.json().catch(() => null);
 
+    // fetch leaves the key behind when it follows a redirect to another address
+    if (response.status === 401 && response.redirected) {
+        throw new Error(
+            `${visor.url} redirects to ${new URL(response.url).origin}. Set VISOR_URL to that address.`,
+        );
+    }
     if (response.status === 401) {
         throw new Error("Visor rejected the read key. It may be wrong or revoked.");
     }

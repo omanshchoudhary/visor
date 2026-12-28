@@ -80,6 +80,17 @@ describe("talking to visor", () => {
         );
     });
 
+    it("names a redirect instead of blaming the key", async () => {
+        const moved = new Response("{}", { status: 401 });
+        Object.defineProperty(moved, "redirected", { value: true });
+        Object.defineProperty(moved, "url", { value: "https://new.test/api/read/overview" });
+        vi.stubGlobal("fetch", () => Promise.resolve(moved));
+
+        expect((await call("project_health")).text).toBe(
+            "https://visor.test redirects to https://new.test. Set VISOR_URL to that address.",
+        );
+    });
+
     it("only offers tools that read", async () => {
         const { tools } = await (await connect()).listTools();
 
