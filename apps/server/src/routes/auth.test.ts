@@ -449,6 +449,36 @@ describe("POST /api/auth/forgot-password", () => {
         expect(await prisma.passwordResetToken.count()).toBe(0);
     });
 
+    it("keeps the link someone already has when the mail for a new one fails", async () => {
+        await signIn();
+        const token = await insertResetToken();
+        await prisma.passwordResetToken.updateMany({
+            data: { createdAt: new Date(Date.now() - 2 * 60 * 1000) },
+        });
+        sendMailMock.mockRejectedValueOnce(new Error("smtp down"));
+
+        await forgot("ada@example.com");
+        await vi.waitFor(() => expect(sendMailMock).toHaveBeenCalledOnce());
+        await settle();
+
+        expect((await reset(token, "new-password1")).status).toBe(204);
+    });
+
+    it("stops the earlier link once a new one is mailed", async () => {
+        await signIn();
+        const token = await insertResetToken();
+        await prisma.passwordResetToken.updateMany({
+            data: { createdAt: new Date(Date.now() - 2 * 60 * 1000) },
+        });
+
+        await forgot("ada@example.com");
+        const next = await mailedToken();
+        await settle();
+
+        expect((await reset(token, "new-password1")).status).toBe(400);
+        expect((await reset(next, "new-password1")).status).toBe(204);
+    });
+
     it("returns 400 for a bad email", async () => {
         const response = await forgot("not-an-email");
 

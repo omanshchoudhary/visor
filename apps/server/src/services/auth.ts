@@ -278,18 +278,13 @@ export async function requestPasswordReset(email: string): Promise<void> {
     }
 
     const token = randomToken();
-    const created = await prisma.$transaction(async (tx) => {
-        await tx.passwordResetToken.deleteMany({
-            where: { userId: user.id, usedAt: null },
-        });
-        return tx.passwordResetToken.create({
-            data: {
-                userId: user.id,
-                tokenHash: hashToken(token),
-                expiresAt: new Date(Date.now() + RESET_TTL_MS),
-            },
-            select: { id: true },
-        });
+    const created = await prisma.passwordResetToken.create({
+        data: {
+            userId: user.id,
+            tokenHash: hashToken(token),
+            expiresAt: new Date(Date.now() + RESET_TTL_MS),
+        },
+        select: { id: true, createdAt: true },
     });
 
     try {
@@ -308,6 +303,10 @@ export async function requestPasswordReset(email: string): Promise<void> {
         await prisma.passwordResetToken.delete({ where: { id: created.id } });
         throw error;
     }
+
+    await prisma.passwordResetToken.deleteMany({
+        where: { userId: user.id, usedAt: null, createdAt: { lt: created.createdAt } },
+    });
 }
 
 export async function resetPassword(input: ResetPasswordInput): Promise<void> {
