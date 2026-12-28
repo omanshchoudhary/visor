@@ -171,6 +171,15 @@ function focusOnMount(element: HTMLElement | null) {
 
 export function OrganizationPage() {
     const { organizationId } = useParams<{ organizationId: string }>();
+
+    if (organizationId === undefined) {
+        return null;
+    }
+
+    return <OrganizationPageContent key={organizationId} organizationId={organizationId} />;
+}
+
+function OrganizationPageContent({ organizationId }: { organizationId: string }) {
     const state = useLocation().state as { deletedProject?: string } | null;
     const { onProjectCreated } = useOutletContext<{ onProjectCreated: () => void }>();
 
@@ -197,10 +206,6 @@ export function OrganizationPage() {
     }, []);
 
     useEffect(() => {
-        if (organizationId === undefined) {
-            return;
-        }
-
         let ignore = false;
 
         async function load(id: string) {
@@ -258,10 +263,6 @@ export function OrganizationPage() {
     }
 
     async function onRevoke(inviteId: string) {
-        if (organizationId === undefined) {
-            return;
-        }
-
         setInviteError(undefined);
         setRevokingInviteIds((current) => [...current, inviteId]);
 
@@ -287,7 +288,6 @@ export function OrganizationPage() {
     }
 
     if (
-        organizationId === undefined ||
         loadedOrganizationId !== organizationId ||
         organization === undefined ||
         projects === undefined ||
