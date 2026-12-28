@@ -5,24 +5,39 @@ import { ApiError, api, setAccessToken } from "../api/client.ts";
 import { AuthContext } from "./context.ts";
 import type { User } from "./context.ts";
 
+const RETRY_MS = 5000;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [unreachable, setUnreachable] = useState(false);
     const [signedOut, setSignedOut] = useState(false);
 
     useEffect(() => {
         let ignore = false;
+        let retry: ReturnType<typeof setTimeout> | undefined;
 
         // the client refreshes on a 401 by itself, so one call restores the session
         async function load() {
+            clearTimeout(retry);
+
             try {
                 const me = await api.get<User>("/users/me");
-                if (!ignore) setUser(me);
-            } catch {
-                if (!ignore) setAccessToken(undefined);
-            } finally {
-                if (!ignore) setIsLoading(false);
+                if (ignore) return;
+                setUser(me);
+            } catch (caught) {
+                if (ignore) return;
+                // only a 401 means signed out
+                if (!(caught instanceof ApiError && caught.status === 401)) {
+                    setUnreachable(true);
+                    retry = setTimeout(() => void load(), RETRY_MS);
+                    return;
+                }
+                setAccessToken(undefined);
             }
+
+            setUnreachable(false);
+            setIsLoading(false);
         }
 
         // the back button can bring this page back from before a sign-out
@@ -39,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         window.addEventListener("pageshow", onPageShow);
         return () => {
             ignore = true;
+            clearTimeout(retry);
             window.removeEventListener("pageshow", onPageShow);
         };
     }, []);
@@ -50,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         setAccessToken(body.accessToken);
         setUser(body.user);
+        setIsLoading(false);
         setSignedOut(false);
     }, []);
 
@@ -66,8 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const value = useMemo(
-        () => ({ user, isLoading, signedOut, login, logout }),
-        [user, isLoading, signedOut, login, logout],
+        () => ({ user, isLoading, unreachable, signedOut, login, logout }),
+        [user, isLoading, unreachable, signedOut, login, logout],
     );
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

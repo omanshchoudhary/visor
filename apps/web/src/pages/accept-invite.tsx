@@ -8,9 +8,10 @@ import type { Organization } from "../api/organizations.ts";
 import { useAuth } from "../auth/context.ts";
 import { PageSpinner } from "../components/spinner.tsx";
 import { errorMessage } from "../components/ui.ts";
+import { Unreachable } from "../components/unreachable.tsx";
 
 export function AcceptInvite() {
-    const { user, isLoading } = useAuth();
+    const { user, isLoading, unreachable } = useAuth();
     const location = useLocation();
     const navigate = useNavigate();
     const token = new URLSearchParams(location.search).get("token");
@@ -18,7 +19,7 @@ export function AcceptInvite() {
     const [submitting, setSubmitting] = useState(false);
 
     if (isLoading) {
-        return <PageSpinner label="Checking your session..." />;
+        return unreachable ? <Unreachable /> : <PageSpinner label="Checking your session..." />;
     }
 
     if (user === null && token !== null) {

@@ -96,6 +96,30 @@ describe("api client", () => {
         expect(calls()).toHaveLength(2);
     });
 
+    it("keeps the token when the server fails during the refresh", async () => {
+        setAccessToken("expired");
+        fetchMock
+            .mockResolvedValueOnce(reply({ status: 401, body: { error: "Unauthorized" } }))
+            .mockResolvedValueOnce(reply({ status: 503, body: { error: "Unavailable" } }));
+
+        const error = await api.get("/users/me").catch((caught: unknown) => caught);
+
+        expect((error as ApiError).status).toBe(503);
+        expect(getAccessToken()).toBe("expired");
+    });
+
+    it("keeps the token when the refresh can't reach the server", async () => {
+        setAccessToken("expired");
+        fetchMock
+            .mockResolvedValueOnce(reply({ status: 401, body: { error: "Unauthorized" } }))
+            .mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+        const error = await api.get("/users/me").catch((caught: unknown) => caught);
+
+        expect(error).toBeInstanceOf(TypeError);
+        expect(getAccessToken()).toBe("expired");
+    });
+
     it("never tries to refresh a failed login", async () => {
         fetchMock.mockResolvedValueOnce(
             reply({ status: 401, body: { error: "Invalid email or password" } }),

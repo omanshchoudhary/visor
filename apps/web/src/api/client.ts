@@ -42,11 +42,15 @@ async function refreshAccessToken(): Promise<boolean> {
         const version = tokenVersion;
         const response = await fetch(`${BASE}/auth/refresh`, { method: "POST" });
 
-        if (!response.ok) {
+        if (response.status === 401) {
             if (tokenVersion === version) {
                 accessToken = undefined;
             }
             return false;
+        }
+
+        if (!response.ok) {
+            throw await errorFrom(response);
         }
 
         const body = (await response.json()) as { accessToken: string };
