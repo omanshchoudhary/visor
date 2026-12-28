@@ -222,7 +222,7 @@ export function TrafficChart({ points, range, deploys = [] }: ChartProps) {
         >
             <ResponsiveContainer width="100%" height={HEIGHT}>
                 <AreaChart data={data} margin={MARGIN}>
-                    {axes(points, range, compactCount, 4, empty)}
+                    {axes(points, range, compactCount, 4, empty, false)}
                     {deployLines(marks)}
                     <Tooltip
                         content={content}
