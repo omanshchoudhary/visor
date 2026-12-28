@@ -77,6 +77,27 @@ describe("organization routes", () => {
         expect(body.map((organization) => organization.name).sort()).toEqual(["Acme", "Globex"]);
     });
 
+    it("lists organizations in the order you joined them", async () => {
+        const owner = await signUp("owner@example.com");
+        const names = ["1", "2", "3", "4", "5", "6"];
+
+        for (const [index, name] of names.entries()) {
+            const organizationId = await createOrganization(owner, name);
+            await prisma.membership.updateMany({
+                where: { organizationId },
+                data: { createdAt: new Date(Date.now() - index * 60_000) },
+            });
+        }
+
+        const response = await request(app)
+            .get("/api/orgs")
+            .set("Authorization", `Bearer ${owner.token}`);
+
+        expect((response.body as { name: string }[]).map(({ name }) => name)).toEqual(
+            names.toReversed(),
+        );
+    });
+
     it("returns an organization you belong to", async () => {
         const owner = await signUp("owner@example.com");
         const organizationId = await createOrganization(owner, "Acme");

@@ -86,6 +86,7 @@ export async function listOrganizations(actorUserId: string): Promise<Organizati
     const memberships = await prisma.membership.findMany({
         where: { userId: actorUserId },
         include: { organization: true },
+        orderBy: { createdAt: "asc" },
     });
 
     return memberships.map((membership) => ({
