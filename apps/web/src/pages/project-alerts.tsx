@@ -202,7 +202,7 @@ function RuleRow({
     const now = useNow(30_000);
     const { busy, error, run } = useAction(onChanged);
     const title = RULE_TITLES[rule.kind];
-    const changed = limit !== savedLimit || window !== savedWindow;
+    const changed = Number(limit) !== Number(savedLimit) || Number(window) !== Number(savedWindow);
 
     const change = (next: RuleChange) =>
         run(() => updateRule(project.organizationId, project.projectId, rule.kind, next));
