@@ -283,27 +283,35 @@ export async function requestPasswordReset(email: string): Promise<void> {
         return;
     }
 
-    const recent = await prisma.passwordResetToken.findFirst({
-        where: {
-            userId: user.id,
-            createdAt: { gt: new Date(Date.now() - RESET_COOLDOWN_MS) },
-        },
-        select: { id: true },
+    const token = randomToken();
+    const created = await prisma.$transaction(async (tx) => {
+        // one request at a time, or a burst sends one email each
+        await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${user.id} FOR UPDATE`;
+        const recent = await tx.passwordResetToken.findFirst({
+            where: {
+                userId: user.id,
+                createdAt: { gt: new Date(Date.now() - RESET_COOLDOWN_MS) },
+            },
+            select: { id: true },
+        });
+
+        if (recent !== null) {
+            return null;
+        }
+
+        return tx.passwordResetToken.create({
+            data: {
+                userId: user.id,
+                tokenHash: hashToken(token),
+                expiresAt: new Date(Date.now() + RESET_TTL_MS),
+            },
+            select: { id: true, createdAt: true },
+        });
     });
 
-    if (recent !== null) {
+    if (created === null) {
         return;
     }
-
-    const token = randomToken();
-    const created = await prisma.passwordResetToken.create({
-        data: {
-            userId: user.id,
-            tokenHash: hashToken(token),
-            expiresAt: new Date(Date.now() + RESET_TTL_MS),
-        },
-        select: { id: true, createdAt: true },
-    });
 
     try {
         await sendMail({

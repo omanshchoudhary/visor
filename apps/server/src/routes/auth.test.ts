@@ -479,6 +479,20 @@ describe("POST /api/auth/forgot-password", () => {
         expect((await reset(next, "new-password1")).status).toBe(204);
     });
 
+    it("sends one email when many requests arrive at the same moment", async () => {
+        await signIn();
+        await Promise.all(
+            Array.from({ length: 10 }, () => prisma.$queryRaw`SELECT 1 FROM pg_sleep(0.05)`),
+        );
+
+        await Promise.all(Array.from({ length: 6 }, () => forgot("ada@example.com")));
+        await vi.waitFor(() => expect(sendMailMock).toHaveBeenCalled());
+        await settle();
+
+        expect(sendMailMock).toHaveBeenCalledOnce();
+        expect(await prisma.passwordResetToken.count()).toBe(1);
+    });
+
     it("returns 400 for a bad email", async () => {
         const response = await forgot("not-an-email");
 
