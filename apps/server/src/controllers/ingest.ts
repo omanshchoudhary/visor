@@ -23,7 +23,7 @@ const eventSchema = z.object({
     id: z.uuid(),
     route: z.string().min(1).transform(storable(MAX_ROUTE_LENGTH)),
     method: z.string().min(1).transform(storable(MAX_METHOD_LENGTH)),
-    statusCode: z.number().int().min(100).max(599),
+    statusCode: z.number().int().min(100).max(999),
     // a request open for over 35 minutes (sse, long polls) would overflow the column; cap it, don't drop the batch
     durationUs: z
         .number()

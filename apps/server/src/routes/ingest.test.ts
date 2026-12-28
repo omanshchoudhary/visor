@@ -192,6 +192,15 @@ describe("POST /api/ingest", () => {
         expect(stored.startedAt.getTime()).toBe(startedAt);
     });
 
+    it("takes any status code express can answer with", async () => {
+        const { key } = await setUpProject();
+
+        const response = await send(key, [event({ statusCode: 999 }), event()]);
+
+        expect(response.status).toBe(202);
+        expect(await prisma.event.count()).toBe(2);
+    });
+
     it("caps a duration too long for the column instead of dropping the batch", async () => {
         const { key } = await setUpProject();
 
