@@ -436,6 +436,23 @@ describe("visor on shutdown", () => {
         expect(kill).not.toHaveBeenCalled();
     });
 
+    it("has sent everything by the time a host handler finishes closing it", async () => {
+        const target = await receiver();
+        const middleware = await queued(target);
+        let sentWhenClosed: number | undefined;
+        process.on("SIGTERM", () => {
+            void middleware.close().then(() => {
+                sentWhenClosed = target.batches.flat().length;
+            });
+        });
+
+        process.emit("SIGTERM", "SIGTERM");
+
+        await vi.waitFor(() => {
+            expect(sentWhenClosed).toBe(1);
+        });
+    });
+
     it("reports no deploy after the signal when the host is still finishing", async () => {
         vi.useFakeTimers({ toFake: ["setTimeout"] });
         const reported = vi.fn();

@@ -219,6 +219,24 @@ describe("createEventQueue", () => {
         expect(batches.flat()).toHaveLength(5);
     });
 
+    it("waits for the last send when it is closed twice", async () => {
+        const blocked = deferred();
+        const { queue } = setUp({ send: () => blocked.promise });
+        let closed = false;
+
+        queue.add(event(1));
+        void queue.close();
+        const second = queue.close().then(() => {
+            closed = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(closed).toBe(false);
+
+        blocked.resolve();
+        await second;
+        expect(closed).toBe(true);
+    });
+
     it("gives up on close when sending keeps failing", async () => {
         const { queue } = setUp({
             send: () => Promise.reject(new Error("visor is down")),

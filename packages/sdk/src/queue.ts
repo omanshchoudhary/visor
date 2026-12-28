@@ -60,6 +60,17 @@ export function createEventQueue<T = RequestEvent>(options: QueueOptions<T>): Ev
         return inFlight;
     }
 
+    async function sendAll(): Promise<void> {
+        // let whatever is in flight land, then send the remainder, partial batch and all
+        while (inFlight) {
+            await inFlight;
+        }
+        inFlight = drain(true).finally(() => {
+            inFlight = undefined;
+        });
+        await inFlight;
+    }
+
     timer = setInterval(() => void flush(), options.flushIntervalMs);
     timer.unref?.();
 
@@ -81,12 +92,7 @@ export function createEventQueue<T = RequestEvent>(options: QueueOptions<T>): Ev
             closed = true;
             if (timer) clearInterval(timer);
             timer = undefined;
-
-            // let whatever is in flight land, then send the remainder, partial batch and all
-            while (inFlight) {
-                await inFlight;
-            }
-            await drain(true);
+            await sendAll();
         },
 
         stats: () => ({ size: buffer.length, dropped, failed }),
