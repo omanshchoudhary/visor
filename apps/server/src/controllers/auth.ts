@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
 
+import { canSendMail } from "../config.ts";
 import { REFRESH_COOKIE_NAME, refreshCookieOptions } from "../cookies.ts";
 import { HttpError } from "../errors.ts";
 import { visitorAddress, visitorNetwork } from "../http.ts";
@@ -87,6 +88,10 @@ export const logout: RequestHandler = async (req, res) => {
 
 export const forgotPassword: RequestHandler = (req, res) => {
     const body = forgotPasswordSchema.parse(req.body);
+    if (!canSendMail) {
+        throw new HttpError(409, "This server can't send email, so it can't reset passwords");
+    }
+
     // answer before any work, so timing and mail errors look the same for every email
     res.status(202).send();
     requestPasswordReset(body.email).catch((error: unknown) => {
