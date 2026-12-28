@@ -1,14 +1,17 @@
+import { config } from "../config.ts";
 import { prisma } from "../db.ts";
 import { Prisma } from "../generated/prisma/client.ts";
 import { requireMembership } from "./access.ts";
 import { requireProject } from "./projects.ts";
-import { BAND_COUNT, LATENCY_BANDS, floorToHour, percentile } from "./rollup.ts";
+import { BAND_COUNT, LATENCY_BANDS, floorToHour, floorToMinute, percentile } from "./rollup.ts";
 
 export const RANGES = ["1h", "24h", "7d", "30d"] as const;
 export type Range = (typeof RANGES)[number];
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
+// sdks send every 5 seconds, so the last events of a minute come in after it closed
+const SEND_DELAY_MS = 15_000;
 
 type Source = "minute" | "hour";
 
@@ -275,20 +278,29 @@ async function series(
     filter?: RouteFilter,
 ): Promise<SeriesPoint[]> {
     const plan = PLANS[range];
+    const floorToBucket = (at: number) => Math.floor(at / plan.bucketMs) * plan.bucketMs;
     const window = windowFor(range, now);
+    const first = floorToBucket(window.from.getTime());
+    const rolled = floorToMinute(
+        new Date(now.getTime() - config.ROLLUP_INTERVAL_MS - SEND_DELAY_MS),
+    );
     const rows = await collect(
         projectId,
         plan,
-        window,
+        { from: new Date(first), to: window.to },
         { kind: "bucket", bucketMs: plan.bucketMs },
         now,
         filter,
     );
     const points: SeriesPoint[] = [];
-    const first = Math.floor(window.from.getTime() / plan.bucketMs) * plan.bucketMs;
+    const open = floorToBucket(rolled.getTime());
+    const busy = [...rows.keys()].map(Number);
+    const justStarted = busy.length > 0 && Math.min(...busy) >= open;
+    // half a bucket looks like traffic died, unless it holds the first requests there are
+    const end = justStarted ? Math.max(...busy) + plan.bucketMs : open;
 
     // empty buckets still get a point, so charts show quiet stretches as zero
-    for (let at = first; at < window.to.getTime(); at += plan.bucketMs) {
+    for (let at = first; at < end; at += plan.bucketMs) {
         const totals = rows.get(String(at)) ?? emptyTotals();
         points.push({
             t: new Date(at).toISOString(),

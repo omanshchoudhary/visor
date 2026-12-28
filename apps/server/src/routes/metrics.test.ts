@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { app } from "../app.ts";
 import { prisma } from "../db.ts";
+import { PLANS, RANGES, getSeries } from "../services/metrics.ts";
 import { BAND_COUNT, bandFor, floorToHour, floorToMinute } from "../services/rollup.ts";
 import { addMember, createOrganization, createProject, signUp } from "../test/api.ts";
 import { resetDatabase } from "../test/database.ts";
@@ -101,10 +102,88 @@ describe("metrics routes", () => {
         const points = response.body as { requests: number; errors: number }[];
         const busy = points.filter((point) => point.requests > 0);
 
-        expect(points.length).toBeGreaterThanOrEqual(60);
-        expect(points.length).toBeLessThanOrEqual(61);
+        expect(points.length).toBeGreaterThanOrEqual(58);
+        expect(points.length).toBeLessThanOrEqual(60);
         expect(busy).toHaveLength(1);
         expect(busy[0]).toMatchObject({ requests: 7, errors: 2, p50: 9.143, p95: 10 });
+    });
+
+    async function steadyTraffic(from: Date, now: Date): Promise<void> {
+        const lastTick = floorToMinute(new Date(now.getTime() - MINUTE_MS)).getTime();
+        const thisHour = floorToHour(now).getTime();
+        const minutes = [];
+        const hours = [];
+
+        for (let at = from.getTime(); at < lastTick; at += MINUTE_MS) {
+            if (at < now.getTime() - 26 * HOUR_MS) continue;
+            minutes.push({ projectId, minute: new Date(at), ...metrics({ requests: 1 }) });
+        }
+        for (let at = from.getTime(); at < thisHour; at += HOUR_MS) {
+            hours.push({ projectId, hour: new Date(at), ...metrics({ requests: 60 }) });
+        }
+        await prisma.routeMinute.createMany({ data: minutes });
+        await prisma.routeHour.createMany({ data: hours });
+    }
+
+    it.each([
+        "2026-12-06T14:07:20.000Z",
+        "2026-12-06T14:00:00.000Z",
+        "2026-12-06T14:00:40.000Z",
+        "2026-12-06T16:01:10.000Z",
+        "2026-12-07T00:01:59.999Z",
+    ])("draws steady traffic as a flat line, edges included, at %s", async (time) => {
+        const now = new Date(time);
+        await steadyTraffic(new Date(floorToHour(now).getTime() - 32 * 24 * HOUR_MS), now);
+
+        for (const range of RANGES) {
+            const points = await getSeries(owner.userId, organizationId, projectId, range, now);
+            const { bucketMs, lengthMs } = PLANS[range];
+            const first = new Date(points[0]?.t ?? 0).getTime();
+            const end = new Date(points.at(-1)?.t ?? 0).getTime() + bucketMs;
+
+            expect(new Set(points.map((point) => point.requests))).toEqual(
+                new Set([bucketMs / MINUTE_MS]),
+            );
+            expect(first).toBeLessThanOrEqual(now.getTime() - lengthMs);
+            expect(end).toBeGreaterThan(now.getTime() - bucketMs - 3 * MINUTE_MS);
+        }
+    });
+
+    it("keeps quiet buckets at zero up to the last closed one", async () => {
+        const now = new Date("2026-12-06T14:07:20.000Z");
+        await prisma.routeMinute.create({
+            data: {
+                projectId,
+                minute: new Date("2026-12-06T13:20:00.000Z"),
+                ...metrics({ requests: 3 }),
+            },
+        });
+
+        const hour = await getSeries(owner.userId, organizationId, projectId, "1h", now);
+        const day = await getSeries(owner.userId, organizationId, projectId, "24h", now);
+
+        expect(hour.at(-1)).toMatchObject({ t: "2026-12-06T14:05:00.000Z", requests: 0 });
+        expect(day.at(-1)).toMatchObject({ t: "2026-12-06T13:45:00.000Z", requests: 0 });
+        expect(hour.reduce((sum, point) => sum + point.requests, 0)).toBe(3);
+        expect(day.reduce((sum, point) => sum + point.requests, 0)).toBe(3);
+    });
+
+    it("shows a new project its first requests as soon as they are rolled", async () => {
+        const now = new Date("2026-12-06T14:07:20.000Z");
+        await prisma.routeMinute.create({
+            data: {
+                projectId,
+                minute: new Date("2026-12-06T14:06:00.000Z"),
+                ...metrics({ requests: 3 }),
+            },
+        });
+
+        for (const range of RANGES) {
+            const points = await getSeries(owner.userId, organizationId, projectId, range, now);
+
+            expect(points.filter((point) => point.requests > 0)).toHaveLength(1);
+            expect(points.at(-1)?.requests).toBe(3);
+        }
     });
 
     it("doesn't round a steady 804 ms route up to a second", async () => {
