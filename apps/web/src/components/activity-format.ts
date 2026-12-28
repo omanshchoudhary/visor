@@ -18,6 +18,10 @@ export function activityState({ lastEvent, hasHistory }: ProjectActivity): Activ
     return hasHistory === true ? "quiet" : "waiting";
 }
 
+export function isRecentEvent(at: string, now: number): boolean {
+    return now - new Date(at).getTime() <= 3_600_000;
+}
+
 export function timeAgo(at: string, now: number): string {
     const seconds = Math.max(0, Math.round((now - new Date(at).getTime()) / 1000));
 

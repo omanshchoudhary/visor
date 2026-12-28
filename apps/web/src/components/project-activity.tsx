@@ -11,6 +11,7 @@ import {
     KEY_ENV,
     activityState,
     envLine,
+    isRecentEvent,
     middlewareSnippet,
     statusTone,
     timeAgo,
@@ -258,6 +259,7 @@ type LiveProps = {
 
 function Live({ lastEvent, justArrived, failed }: LiveProps) {
     const now = useNow(1000);
+    const recent = isRecentEvent(lastEvent.startedAt, now);
 
     return (
         <section
@@ -269,9 +271,17 @@ function Live({ lastEvent, justArrived, failed }: LiveProps) {
         >
             <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 px-6 py-4">
                 <div className="flex items-center gap-3" role="status" aria-live="polite">
-                    <Beacon live />
+                    {recent ? (
+                        <Beacon live />
+                    ) : (
+                        <span className="size-2.5 shrink-0 bg-line-strong" aria-hidden="true" />
+                    )}
                     <h2 id="live-title" className="text-sm text-fg">
-                        {justArrived ? "First event received" : "Live"}
+                        {justArrived
+                            ? "First event received"
+                            : recent
+                              ? "Live"
+                              : "No recent events"}
                     </h2>
                 </div>
                 <p className="order-last flex w-full min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm sm:order-none sm:w-auto sm:flex-1">

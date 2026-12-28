@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     activityState,
     envLine,
+    isRecentEvent,
     middlewareSnippet,
     statusTone,
     timeAgo,
@@ -34,6 +35,27 @@ describe("timeAgo", () => {
 
     it("treats a time slightly ahead of the browser clock as just now", () => {
         expect(timeAgo(at, base - 2000)).toBe("just now");
+    });
+});
+
+describe("isRecentEvent", () => {
+    const at = "2026-12-06T10:00:00.000Z";
+    const base = new Date(at).getTime();
+
+    it("is recent just now", () => {
+        expect(isRecentEvent(at, base)).toBe(true);
+    });
+
+    it("is still recent at exactly one hour", () => {
+        expect(isRecentEvent(at, base + 3_600_000)).toBe(true);
+    });
+
+    it("is not recent just over one hour", () => {
+        expect(isRecentEvent(at, base + 3_600_001)).toBe(false);
+    });
+
+    it("is recent when the clock is slightly behind", () => {
+        expect(isRecentEvent(at, base - 2000)).toBe(true);
     });
 });
 
