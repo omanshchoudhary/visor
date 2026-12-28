@@ -14,10 +14,11 @@ Visor instrumentation is enabled when both `VISOR_URL` and `VISOR_KEY` are set. 
 
 ## Run
 
-Install dependencies from the repository root, then start the app. It is left out of the root `pnpm dev` on purpose, so start it on its own:
+From the repository root, install dependencies, build the SDK and start the app. It is left out of the root `pnpm dev` on purpose, so start it on its own:
 
 ```sh
 pnpm install
+pnpm --filter "@visorhq/node..." build
 VISOR_URL=http://localhost:3000 VISOR_KEY=your-project-key pnpm --filter @visorhq/demo-app start
 ```
 

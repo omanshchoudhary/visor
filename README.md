@@ -150,6 +150,7 @@ docker compose up                              # whole stack, built images
 For day-to-day development, run the databases in Docker and the apps on your machine:
 
 ```bash
+pnpm --filter "./packages/*" build             # the apps import what this builds
 docker compose up -d postgres mailpit
 pnpm --filter @visorhq/server db:migrate
 pnpm dev
