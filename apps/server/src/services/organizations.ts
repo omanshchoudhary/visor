@@ -292,24 +292,18 @@ export async function createInvite(
     // raw token only goes in the mail, db keeps the hash
     const token = randomToken();
 
-    const [, { organization, ...invite }] = await prisma.$transaction([
-        // re-inviting replaces the pending one, old link stops working
-        prisma.invite.deleteMany({
-            where: { organizationId, email, acceptedAt: null },
-        }),
-        prisma.invite.create({
-            data: {
-                organizationId,
-                email,
-                role: input.role,
-                tokenHash: hashToken(token),
-                invitedById: actorUserId,
-                expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-            },
-            // never return tokenHash
-            select: { ...inviteSelect, organization: { select: { name: true } } },
-        }),
-    ]);
+    const { organization, ...invite } = await prisma.invite.create({
+        data: {
+            organizationId,
+            email,
+            role: input.role,
+            tokenHash: hashToken(token),
+            invitedById: actorUserId,
+            expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+        },
+        // never return tokenHash
+        select: { ...inviteSelect, organization: { select: { name: true } } },
+    });
 
     try {
         await sendMail({
@@ -329,6 +323,11 @@ export async function createInvite(
         logger.error({ err: error }, "invite email failed");
         throw new HttpError(502, "The invite email couldn't be sent. Check the mail settings");
     }
+
+    // re-inviting replaces the pending one, old link stops working
+    await prisma.invite.deleteMany({
+        where: { organizationId, email, acceptedAt: null, createdAt: { lt: invite.createdAt } },
+    });
 
     return invite;
 }

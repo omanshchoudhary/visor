@@ -139,6 +139,20 @@ describe("POST /api/orgs/:organizationId/invites", () => {
         expect(await prisma.invite.count()).toBe(0);
     });
 
+    it("keeps the invite someone already has when the mail for a new one fails", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        const first = await invite(owner, organizationId, "bob@example.com");
+        sendMailMock.mockRejectedValueOnce(new Error("smtp down"));
+
+        const second = await invite(owner, organizationId, "bob@example.com", "ADMIN");
+
+        expect(second.status).toBe(502);
+        expect(await prisma.invite.findMany({ select: { id: true, role: true } })).toEqual([
+            { id: (first.body as { id: string }).id, role: "MEMBER" },
+        ]);
+    });
+
     it("returns 400 for an invalid email or role", async () => {
         const owner = await signUp("owner@example.com");
         const organizationId = await createOrganization(owner, "Acme");
