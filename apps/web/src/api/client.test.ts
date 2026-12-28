@@ -207,6 +207,17 @@ describe("api client", () => {
         expect((error as ApiError).message).toBe("Email taken");
     });
 
+    it("names the field the server refused", async () => {
+        fetchMock.mockResolvedValueOnce(
+            reply({
+                status: 400,
+                body: { error: "Invalid request", fields: { email: ["Invalid email address"] } },
+            }),
+        );
+
+        await expect(api.post("/auth/register", {})).rejects.toThrow("Invalid email");
+    });
+
     it("never leaves the message of a failed request empty", async () => {
         // http/2 has no status text
         fetchMock.mockResolvedValueOnce(reply({ status: 502 }));

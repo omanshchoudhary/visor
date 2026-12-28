@@ -83,8 +83,12 @@ async function errorFrom(response: Response): Promise<ApiError> {
     const fallback = response.statusText || "Something went wrong";
 
     try {
-        const body = (await response.json()) as { error?: string };
-        return new ApiError(response.status, body.error ?? fallback);
+        const body = (await response.json()) as { error?: string; fields?: object };
+        const refused = Object.keys(body.fields ?? {});
+        return new ApiError(
+            response.status,
+            refused.length > 0 ? `Invalid ${refused.join(", ")}` : (body.error ?? fallback),
+        );
     } catch {
         return new ApiError(response.status, fallback);
     }
