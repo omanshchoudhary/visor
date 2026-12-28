@@ -219,6 +219,22 @@ describe("createTransport", () => {
         expect(onError).toHaveBeenCalledTimes(2);
     });
 
+    it("survives an onError that fails later", async () => {
+        const unhandled = vi.fn();
+        const others = process.listeners("unhandledRejection");
+        process.removeAllListeners("unhandledRejection");
+        process.on("unhandledRejection", unhandled);
+        const onError = (): unknown => Promise.reject(new Error("host logger is down too"));
+        const { send } = setUp([response(401)], { onError });
+
+        await expect(send({ events, errors: [] })).rejects.toThrow("ingest failed: 401");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        process.off("unhandledRejection", unhandled);
+        for (const other of others) process.on("unhandledRejection", other);
+
+        expect(unhandled).not.toHaveBeenCalled();
+    });
+
     it("sends errors when the list has items", async () => {
         const errorEvents: ErrorEvent[] = [
             {

@@ -120,7 +120,8 @@ export function createTransport(
             if (!retryable || attempt >= maxRetries) {
                 if (!failing) {
                     failing = true;
-                    options.onError?.(error);
+                    // an async one that fails would end the host app
+                    void Promise.resolve(options.onError?.(error)).catch(() => undefined);
                 }
                 throw error;
             }
