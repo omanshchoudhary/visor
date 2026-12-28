@@ -339,7 +339,11 @@ export function ProjectActivity({
     const { activity, failed, justArrived } = useActivity(organizationId, projectId, onFirstEvent);
 
     if (activity === undefined) {
-        return null;
+        return failed ? (
+            <p role="alert" className="text-[13px] text-critical">
+                Couldn't load this project's activity. Retrying every few seconds.
+            </p>
+        ) : null;
     }
 
     if (activityState(activity) === "waiting") {
