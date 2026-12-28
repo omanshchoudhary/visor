@@ -86,6 +86,7 @@ function Switcher({
 
     const current = organizations.find((organization) => organization.id === organizationId);
     const list = projects.organizationId === organizationId ? projects.list : [];
+    const selected = list.find((project) => project.id === projectId);
 
     if (current === undefined) {
         return null;
@@ -111,16 +112,18 @@ function Switcher({
             <Picker
                 id="switch-project"
                 label="Project"
-                value={projectId ?? ""}
+                value={selected?.id ?? ""}
                 onChange={(event) =>
                     void navigate(`/orgs/${organizationId}/projects/${event.target.value}${query}`)
                 }
             >
-                {projectId === undefined ? (
+                {selected !== undefined ? null : (
                     <option value="" disabled>
-                        {list.length === 0 ? "No projects" : "Choose a project"}
+                        {list.length === 0 && projectId === undefined
+                            ? "No projects"
+                            : "Choose a project"}
                     </option>
-                ) : null}
+                )}
                 {list.map((project) => (
                     <option key={project.id} value={project.id}>
                         {project.name}
