@@ -567,4 +567,26 @@ describe("POST /api/auth/reset-password", () => {
         expect(short.status).toBe(400);
         expect(valid.status).toBe(204);
     });
+
+    it.each([
+        [
+            "the password is reset",
+            (tx: Prisma.TransactionClient) => tx.user.updateMany({ data: { passwordHash: "new" } }),
+        ],
+        ["the account is deleted", (tx: Prisma.TransactionClient) => tx.user.deleteMany()],
+    ])("signs nobody in with the old password while %s", async (_name, change) => {
+        await signIn();
+        await prisma.session.deleteMany();
+
+        const { pending } = await prisma.$transaction(async (tx) => {
+            await change(tx);
+            const pending = Promise.resolve(login("password1"));
+            await Promise.race([pending, untilWaitingForLock()]);
+
+            return { pending };
+        });
+
+        expect((await pending).status).toBe(401);
+        expect(await prisma.session.count()).toBe(0);
+    });
 });

@@ -49,8 +49,11 @@ export const register: RequestHandler = async (req, res) => {
 
 export const login: RequestHandler = async (req, res) => {
     const body = loginSchema.parse(req.body);
-    const user = await verifyCredentials(body, visitorNetwork(visitorAddress(req)));
-    const tokens = await startSession(user.id);
+    const { user, passwordHash } = await verifyCredentials(
+        body,
+        visitorNetwork(visitorAddress(req)),
+    );
+    const tokens = await startSession(user.id, passwordHash);
     res.cookie(REFRESH_COOKIE_NAME, tokens.refreshToken, {
         ...refreshCookieOptions,
         expires: tokens.refreshTokenExpiresAt,

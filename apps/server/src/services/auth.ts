@@ -119,7 +119,10 @@ export async function registerUser(input: RegisterInput): Promise<PublicUser> {
     }
 }
 
-export async function verifyCredentials(input: LoginInput, visitor: string): Promise<PublicUser> {
+export async function verifyCredentials(
+    input: LoginInput,
+    visitor: string,
+): Promise<{ user: PublicUser; passwordHash: string }> {
     const email = normalizeEmail(input.email);
     const attempt = `${visitor} ${email}`;
     loginRateLimiter.consume(attempt, 1);
@@ -139,21 +142,36 @@ export async function verifyCredentials(input: LoginInput, visitor: string): Pro
     loginRateLimiter.forget(attempt);
     accountLoginRateLimiter.refund(email, 1);
 
-    return { id: user.id, email: user.email, name: user.name };
+    return {
+        user: { id: user.id, email: user.email, name: user.name },
+        passwordHash: user.passwordHash,
+    };
 }
 
-export async function startSession(userId: string): Promise<SessionTokens> {
+export async function startSession(userId: string, passwordHash: string): Promise<SessionTokens> {
     const refreshToken = randomToken();
     const refreshTokenExpiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
-    const session = await prisma.session.create({
-        data: {
-            userId,
-            expiresAt: refreshTokenExpiresAt,
-            refreshTokens: {
-                create: { tokenHash: hashToken(refreshToken) },
+    const session = await prisma.$transaction(async (tx) => {
+        // a reset may have replaced the password since it was checked
+        const unchanged = await tx.$queryRaw<unknown[]>`
+            SELECT 1 FROM "User"
+            WHERE "id" = ${userId} AND "passwordHash" = ${passwordHash}
+            FOR SHARE
+        `;
+        if (unchanged.length === 0) {
+            throw new HttpError(401, "Invalid email or password");
+        }
+
+        return tx.session.create({
+            data: {
+                userId,
+                expiresAt: refreshTokenExpiresAt,
+                refreshTokens: {
+                    create: { tokenHash: hashToken(refreshToken) },
+                },
             },
-        },
+        });
     });
 
     return {
