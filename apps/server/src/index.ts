@@ -11,7 +11,15 @@ import { createDayScheduler, createHourScheduler, createScheduler } from "./serv
 const PORT = config.PORT;
 const ALERT_DELIVERY_INTERVAL_MS = 15_000;
 
-const catchUp = createCatchUp();
+const retention = createRetentionJob({
+    intervalMs: config.RETENTION_INTERVAL_MS,
+    eventsDays: config.RETENTION_EVENTS_DAYS,
+    minutesDays: config.RETENTION_MINUTES_DAYS,
+    hoursDays: config.RETENTION_HOURS_DAYS,
+    daysDays: config.RETENTION_DAYS_DAYS,
+    beforePrune: createCatchUp(),
+});
+
 const schedulers = [
     createScheduler({
         intervalMs: config.ROLLUP_INTERVAL_MS,
@@ -27,14 +35,7 @@ const schedulers = [
         intervalMs: config.ROLLUP_DAY_INTERVAL_MS,
         lagDays: config.ROLLUP_LAG_DAYS,
     }),
-    createRetentionJob({
-        intervalMs: config.RETENTION_INTERVAL_MS,
-        eventsDays: config.RETENTION_EVENTS_DAYS,
-        minutesDays: config.RETENTION_MINUTES_DAYS,
-        hoursDays: config.RETENTION_HOURS_DAYS,
-        daysDays: config.RETENTION_DAYS_DAYS,
-        beforePrune: catchUp,
-    }),
+    retention,
 ];
 
 const server = app.listen(PORT, (error) => {
@@ -45,7 +46,8 @@ const server = app.listen(PORT, (error) => {
     for (const scheduler of schedulers) {
         scheduler.start();
     }
-    catchUp().catch((error: unknown) => {
+    // a host that restarts often would never get to it otherwise
+    retention.tick().catch((error: unknown) => {
         logger.error({ err: error }, "startup catch-up failed");
     });
 });
