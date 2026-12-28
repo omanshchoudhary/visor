@@ -98,9 +98,21 @@ export type ProjectActivity = {
         statusCode: number;
         startedAt: Date;
     } | null;
+    hasHistory: boolean;
 };
 
-// null until the sdk delivers its first event, which is what the setup screen waits for
+async function hasRollups(projectId: string): Promise<boolean> {
+    const query = { where: { projectId }, select: { projectId: true } };
+    const found = await Promise.all([
+        prisma.routeMinute.findFirst(query),
+        prisma.routeHour.findFirst(query),
+        prisma.routeDay.findFirst(query),
+    ]);
+
+    return found.some((row) => row !== null);
+}
+
+// no history until the sdk delivers its first event, which is what the setup screen waits for
 export async function getProjectActivity(
     actorUserId: string,
     organizationId: string,
@@ -115,7 +127,7 @@ export async function getProjectActivity(
         select: { route: true, method: true, statusCode: true, startedAt: true },
     });
 
-    return { lastEvent };
+    return { lastEvent, hasHistory: lastEvent !== null || (await hasRollups(projectId)) };
 }
 
 export async function updateProject(

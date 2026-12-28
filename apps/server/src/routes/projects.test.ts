@@ -473,7 +473,7 @@ describe("project routes", () => {
             const response = await activity(owner.token, organizationId, projectId);
 
             expect(response.status).toBe(200);
-            expect(response.body).toEqual({ lastEvent: null });
+            expect(response.body).toEqual({ lastEvent: null, hasHistory: false });
         });
 
         it("answers with the most recent event once events arrive", async () => {
@@ -507,7 +507,41 @@ describe("project routes", () => {
                     statusCode: 200,
                     startedAt: "2026-12-06T10:05:00.000Z",
                 },
+                hasHistory: true,
             });
+        });
+
+        it("remembers a quiet project by the numbers it still has", async () => {
+            const owner = await signUp("owner@example.com");
+            const organizationId = await createOrganization(owner, "Acme");
+            const metrics = {
+                route: "/users/:id",
+                method: "GET",
+                requests: 1,
+                clientErrors: 0,
+                serverErrors: 0,
+                durationSumUs: 1000n,
+                durationMaxUs: 1000,
+                latency: [1],
+            };
+            const at = new Date("2026-12-06T00:00:00Z");
+            const levels = {
+                minute: (projectId: string) =>
+                    prisma.routeMinute.create({ data: { ...metrics, projectId, minute: at } }),
+                hour: (projectId: string) =>
+                    prisma.routeHour.create({ data: { ...metrics, projectId, hour: at } }),
+                day: (projectId: string) =>
+                    prisma.routeDay.create({ data: { ...metrics, projectId, day: at } }),
+            };
+
+            for (const [name, store] of Object.entries(levels)) {
+                const projectId = await createProject(owner, organizationId, name);
+                await store(projectId);
+
+                const response = await activity(owner.token, organizationId, projectId);
+
+                expect(response.body).toEqual({ lastEvent: null, hasHistory: true });
+            }
         });
 
         it("hides another organization's project", async () => {
