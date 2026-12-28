@@ -141,6 +141,25 @@ describe.each(EXPRESS_VERSIONS)("routeTemplate on %s", (_name, express: ExpressL
         expect(template).toBe("/files/:name/info");
     });
 
+    it.each([
+        ["/people/+1%20555/orders", "+1 555"],
+        ["/people/caf%c3%a9/orders", "café"],
+        ["/people/a%2Fb/orders", "a/b"],
+    ])("hides a mount path value however it was encoded: %s", async (path, value) => {
+        let seen: unknown;
+        const template = await templateFor((app) => {
+            const orders = express.Router({ mergeParams: true });
+            orders.get("/orders", (req, res) => {
+                seen = (req.params as Record<string, string>)["name"];
+                res.sendStatus(200);
+            });
+            app.use("/people/:name", orders);
+        }, path);
+
+        expect(seen).toBe(value);
+        expect(template).toBe("/people/:name/orders");
+    });
+
     it("walks two levels of mounted routers", async () => {
         const template = await templateFor((app) => {
             const keys = express.Router({ mergeParams: true });

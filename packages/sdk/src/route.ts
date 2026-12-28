@@ -24,10 +24,6 @@ export function watchRoute(req: Request): void {
     if (route !== undefined) req.route = route;
 }
 
-function escapeRegExp(value: string): string {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 const LIVE_VALUES = [
     /^\d+$/,
     /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i,
@@ -42,16 +38,27 @@ function maskLiveSegments(base: string): string {
         .join("/");
 }
 
-function replaceParamSegment(base: string, raw: string, name: string): string {
-    if (!raw) return base;
+function decoded(segment: string): string {
+    try {
+        return decodeURIComponent(segment);
+    } catch {
+        return segment;
+    }
+}
 
-    const encoded = encodeURIComponent(raw);
-    const candidates = encoded !== raw ? [encoded, raw] : [raw];
+function replaceParamSegment(base: string, raw: string | string[], name: string): string {
+    if (raw.length === 0) return base;
+
+    const segments = base.split("/");
+    const candidates = typeof raw === "string" ? [[raw], raw.split("/")] : [raw];
 
     for (const candidate of candidates) {
-        const pattern = new RegExp(`(^|/)${escapeRegExp(candidate)}(?=/|$)`);
-        if (pattern.test(base)) {
-            return base.replace(pattern, `$1:${name}`);
+        const start = segments.findIndex((_, index) =>
+            candidate.every((part, offset) => decoded(segments[index + offset] ?? "") === part),
+        );
+        if (start !== -1) {
+            segments.splice(start, candidate.length, `:${name}`);
+            return segments.join("/");
         }
     }
 
@@ -72,10 +79,8 @@ export function routeTemplate(req: Request): string {
     let base = baseUrl ?? "";
     if (base.length > 0 && params) {
         for (const [name, value] of Object.entries(params)) {
-            if (typeof value === "string") {
+            if (typeof value === "string" || Array.isArray(value)) {
                 base = replaceParamSegment(base, value, name);
-            } else if (Array.isArray(value) && value.length > 0) {
-                base = replaceParamSegment(base, value.join("/"), name);
             }
         }
     }
