@@ -7,7 +7,14 @@ import { useNow } from "../metrics/use-now.ts";
 import type { Role } from "../api/organizations.ts";
 import { getProjectActivity } from "../api/projects.ts";
 import type { ProjectActivity as Activity } from "../api/projects.ts";
-import { KEY_ENV, envLine, middlewareSnippet, statusTone, timeAgo } from "./activity-format.ts";
+import {
+    KEY_ENV,
+    activityState,
+    envLine,
+    middlewareSnippet,
+    statusTone,
+    timeAgo,
+} from "./activity-format.ts";
 import type { StatusTone } from "./activity-format.ts";
 import { CodeBlock } from "./code-block.tsx";
 
@@ -34,7 +41,7 @@ function useActivity(organizationId: string, projectId: string, onArrived?: () =
     useEffect(() => {
         let ignore = false;
         let inFlight = false;
-        let live = false;
+        let waiting = true;
         // only celebrate when the switch happens in front of the user, not on every visit
         let sawWaiting = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,14 +57,14 @@ function useActivity(organizationId: string, projectId: string, onArrived?: () =
                     try {
                         const next = await getProjectActivity(organizationId, projectId);
                         if (ignore) return;
-                        live = next.lastEvent !== null;
-                        if (!live) sawWaiting = true;
-                        if (live && sawWaiting) {
-                            sawWaiting = false;
+                        const state = activityState(next);
+                        waiting = state === "waiting";
+                        if (state === "live" && sawWaiting) {
                             setJustArrived(true);
                             onArrivedRef.current?.();
                             arrivedTimer = setTimeout(() => setJustArrived(false), ARRIVED_MS);
                         }
+                        sawWaiting = waiting;
                         setActivity(next);
                         setFailed(false);
                     } catch {
@@ -68,7 +75,7 @@ function useActivity(organizationId: string, projectId: string, onArrived?: () =
             } finally {
                 inFlight = false;
                 if (!ignore) {
-                    timer = setTimeout(() => void poll(), live ? LIVE_POLL_MS : WAITING_POLL_MS);
+                    timer = setTimeout(() => void poll(), waiting ? WAITING_POLL_MS : LIVE_POLL_MS);
                 }
             }
         }
@@ -291,6 +298,25 @@ function Live({ lastEvent, justArrived, failed }: LiveProps) {
     );
 }
 
+function Quiet({ failed }: { failed: boolean }) {
+    return (
+        <section
+            aria-labelledby="quiet-title"
+            className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border border-line-strong bg-panel px-6 py-4"
+        >
+            <div className="flex items-center gap-3" role="status" aria-live="polite">
+                <span className="size-2.5 shrink-0 bg-line-strong" aria-hidden="true" />
+                <h2 id="quiet-title" className="text-sm text-fg">
+                    No recent events
+                </h2>
+            </div>
+            <Label className={failed ? "text-critical" : undefined}>
+                {failed ? "Can't reach Visor, retrying" : "Checking every 10s"}
+            </Label>
+        </section>
+    );
+}
+
 type ProjectActivityProps = {
     organizationId: string;
     projectId: string;
@@ -316,7 +342,7 @@ export function ProjectActivity({
         return null;
     }
 
-    if (activity.lastEvent === null) {
+    if (activityState(activity) === "waiting") {
         return hasIngestKey === undefined ? null : (
             <Waiting
                 role={role}
@@ -329,7 +355,11 @@ export function ProjectActivity({
 
     return (
         <>
-            <Live lastEvent={activity.lastEvent} justArrived={justArrived} failed={failed} />
+            {activity.lastEvent === null ? (
+                <Quiet failed={failed} />
+            ) : (
+                <Live lastEvent={activity.lastEvent} justArrived={justArrived} failed={failed} />
+            )}
             {children}
         </>
     );

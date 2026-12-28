@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { envLine, middlewareSnippet, statusTone, timeAgo } from "./activity-format.ts";
+import {
+    activityState,
+    envLine,
+    middlewareSnippet,
+    statusTone,
+    timeAgo,
+} from "./activity-format.ts";
 
 describe("statusTone", () => {
     it("colours by status class", () => {
@@ -58,5 +64,28 @@ describe("envLine", () => {
 
     it("leaves a placeholder otherwise", () => {
         expect(envLine(undefined)).toBe("VISOR_INGEST_KEY=<your ingest key>");
+    });
+});
+
+describe("activityState", () => {
+    const lastEvent = {
+        route: "/orders",
+        method: "GET",
+        statusCode: 200,
+        startedAt: "2026-12-06T09:05:00.000Z",
+    };
+
+    it("is waiting until the first event ever", () => {
+        expect(activityState({ lastEvent: null, hasHistory: false })).toBe("waiting");
+        expect(activityState({ lastEvent: null })).toBe("waiting");
+    });
+
+    it("is quiet when only old numbers are left", () => {
+        expect(activityState({ lastEvent: null, hasHistory: true })).toBe("quiet");
+    });
+
+    it("is live while there is a recent event", () => {
+        expect(activityState({ lastEvent, hasHistory: true })).toBe("live");
+        expect(activityState({ lastEvent })).toBe("live");
     });
 });

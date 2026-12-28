@@ -30,6 +30,7 @@ export type ProjectActivity = {
         statusCode: number;
         startedAt: string;
     } | null;
+    hasHistory?: boolean;
 };
 
 export function getProjectActivity(

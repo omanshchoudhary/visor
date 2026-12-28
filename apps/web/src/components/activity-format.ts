@@ -1,3 +1,5 @@
+import type { ProjectActivity } from "../api/projects.ts";
+
 export type StatusTone = "good" | "warning" | "critical";
 
 export function statusTone(statusCode: number): StatusTone {
@@ -5,6 +7,15 @@ export function statusTone(statusCode: number): StatusTone {
     if (statusCode >= 400) return "warning";
 
     return "good";
+}
+
+export type ActivityState = "waiting" | "quiet" | "live";
+
+// single events are deleted after some days, the numbers made from them stay longer
+export function activityState({ lastEvent, hasHistory }: ProjectActivity): ActivityState {
+    if (lastEvent !== null) return "live";
+
+    return hasHistory === true ? "quiet" : "waiting";
 }
 
 export function timeAgo(at: string, now: number): string {
