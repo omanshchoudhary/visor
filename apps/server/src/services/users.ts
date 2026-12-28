@@ -77,11 +77,16 @@ export async function changePassword(userId: string, input: ChangePasswordInput)
 
 export async function deleteUser(userId: string): Promise<void> {
     await inSerializableTransaction(async (tx) => {
-        const adminOf = await tx.membership.findMany({
-            where: { userId, role: "ADMIN" },
-            select: { organizationId: true },
+        const onlyAdminOf = await tx.organization.findMany({
+            where: {
+                memberships: {
+                    some: { userId, role: "ADMIN" },
+                    none: { userId: { not: userId }, role: "ADMIN" },
+                },
+            },
+            select: { id: true },
         });
-        const orgIds = adminOf.map((membership) => membership.organizationId);
+        const orgIds = onlyAdminOf.map((organization) => organization.id);
 
         if (orgIds.length > 0) {
             const otherMember = await tx.membership.findFirst({

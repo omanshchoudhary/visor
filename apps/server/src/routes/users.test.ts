@@ -193,6 +193,44 @@ describe("DELETE /api/users/me", () => {
         expect(await prisma.user.count()).toBe(2);
     });
 
+    it("lets an admin go once another admin runs the organization", async () => {
+        const owner = await signUp("owner@example.com");
+        const successor = await signUp("successor@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await createProject(owner, organizationId, "checkout-api");
+        await addMember(successor, organizationId, "ADMIN");
+
+        const response = await request(app)
+            .delete("/api/users/me")
+            .set("Authorization", `Bearer ${owner.token}`);
+
+        expect(response.status).toBe(204);
+        expect(await prisma.membership.findMany({ select: { userId: true } })).toEqual([
+            { userId: successor.userId },
+        ]);
+        expect(await prisma.project.count()).toBe(1);
+    });
+
+    it("never leaves an organization behind when its admins go at once", async () => {
+        for (let round = 0; round < 10; round += 1) {
+            const admins = await Promise.all(
+                ["first", "second"].map((name) => signUp(`${name}-${round}@example.com`)),
+            );
+            const [first, second] = admins;
+            if (first === undefined || second === undefined) throw new Error("no accounts");
+            await addMember(second, await createOrganization(first, "Acme"), "ADMIN");
+
+            const responses = await Promise.all(
+                admins.map(({ token }) =>
+                    request(app).delete("/api/users/me").set("Authorization", `Bearer ${token}`),
+                ),
+            );
+
+            expect(responses.map((response) => response.status)).toEqual([204, 204]);
+            expect(await prisma.organization.count()).toBe(0);
+        }
+    });
+
     it("lets a plain member delete their account", async () => {
         const owner = await signUp("owner@example.com");
         const member = await signUp("member@example.com");
