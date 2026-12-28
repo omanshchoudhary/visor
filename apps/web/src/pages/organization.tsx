@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useOutletContext, useParams } from "react-router";
 
 import { Label } from "@visorhq/ui";
 
@@ -172,6 +172,7 @@ function focusOnMount(element: HTMLElement | null) {
 export function OrganizationPage() {
     const { organizationId } = useParams<{ organizationId: string }>();
     const state = useLocation().state as { deletedProject?: string } | null;
+    const { onProjectCreated } = useOutletContext<{ onProjectCreated: () => void }>();
 
     const [organization, setOrganization] = useState<Organization | undefined>(undefined);
     const [projects, setProjects] = useState<Project[] | undefined>(undefined);
@@ -244,6 +245,7 @@ export function OrganizationPage() {
 
     function onCreated(created: Project) {
         setProjects((current) => [...(current ?? []), created]);
+        onProjectCreated();
     }
 
     function onInvited(invite: Invite) {

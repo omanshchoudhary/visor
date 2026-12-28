@@ -47,10 +47,12 @@ function Switcher({
     organizationId,
     projectId,
     query,
+    version,
 }: {
     organizationId: string;
     projectId: string | undefined;
     query: string;
+    version: number;
 }) {
     const navigate = useNavigate();
     const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -82,7 +84,7 @@ function Switcher({
         return () => {
             ignore = true;
         };
-    }, [organizationId, projectId]);
+    }, [organizationId, projectId, version]);
 
     const current = organizations.find((organization) => organization.id === organizationId);
     const list = projects.organizationId === organizationId ? projects.list : [];
@@ -139,6 +141,7 @@ export function AppLayout() {
     const projectMatch = useMatch("/orgs/:organizationId/projects/:projectId/*");
     const [params] = useSearchParams();
     const { user, logout } = useAuth();
+    const [version, setVersion] = useState(0);
     const [signingOut, setSigningOut] = useState(false);
     const [signOutFailed, setSignOutFailed] = useState(false);
 
@@ -208,6 +211,7 @@ export function AppLayout() {
                             organizationId={organizationId}
                             projectId={projectId}
                             query={query}
+                            version={version}
                         />
                     </div>
                 )}
@@ -249,7 +253,9 @@ export function AppLayout() {
                 </p>
             ) : null}
             <main className="px-5 py-8 lg:px-10">
-                <Outlet />
+                <Outlet
+                    context={{ onProjectCreated: () => setVersion((current) => current + 1) }}
+                />
             </main>
         </div>
     );
