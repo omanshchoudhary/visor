@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, api, getAccessToken, setAccessToken } from "./client.ts";
+import { ApiError, api, getAccessToken, onSessionEnded, setAccessToken } from "./client.ts";
 
 type Reply = { status: number; body?: unknown };
 
@@ -94,6 +94,53 @@ describe("api client", () => {
         await expect(api.get("/users/me")).rejects.toThrow(ApiError);
         expect(getAccessToken()).toBeUndefined();
         expect(calls()).toHaveLength(2);
+    });
+
+    it("tells once that the session ended when a refresh is refused", async () => {
+        const ended = vi.fn();
+        const stop = onSessionEnded(ended);
+        setAccessToken("expired");
+        fetchMock.mockImplementation(() =>
+            Promise.resolve(reply({ status: 401, body: { error: "Invalid request!" } })),
+        );
+
+        await Promise.allSettled([api.get("/users/me"), api.get("/orgs")]);
+        expect(ended).toHaveBeenCalledTimes(1);
+
+        stop();
+        await expect(api.get("/orgs")).rejects.toThrow(ApiError);
+        expect(ended).toHaveBeenCalledTimes(1);
+    });
+
+    it("doesn't end a session that started while the old one was refused", async () => {
+        const ended = vi.fn();
+        const stop = onSessionEnded(ended);
+        setAccessToken("expired");
+        fetchMock
+            .mockResolvedValueOnce(reply({ status: 401, body: { error: "Unauthorized" } }))
+            .mockImplementationOnce(() => {
+                setAccessToken("signed-in-again");
+                return Promise.resolve(reply({ status: 401 }));
+            });
+
+        await expect(api.get("/users/me")).rejects.toThrow(ApiError);
+
+        expect(ended).not.toHaveBeenCalled();
+        expect(getAccessToken()).toBe("signed-in-again");
+        stop();
+    });
+
+    it("doesn't end the session when the server fails during the refresh", async () => {
+        const ended = vi.fn();
+        const stop = onSessionEnded(ended);
+        fetchMock
+            .mockResolvedValueOnce(reply({ status: 401, body: { error: "Unauthorized" } }))
+            .mockResolvedValueOnce(reply({ status: 502 }));
+
+        await expect(api.get("/users/me")).rejects.toThrow(ApiError);
+
+        expect(ended).not.toHaveBeenCalled();
+        stop();
     });
 
     it("keeps the token when the server fails during the refresh", async () => {

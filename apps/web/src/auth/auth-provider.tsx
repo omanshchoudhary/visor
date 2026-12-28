@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { ApiError, api, setAccessToken } from "../api/client.ts";
+import { ApiError, api, onSessionEnded, setAccessToken } from "../api/client.ts";
 import { AuthContext } from "./context.ts";
 import type { User } from "./context.ts";
 
@@ -25,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 const me = await api.get<User>("/users/me");
                 if (ignore) return;
                 setUser(me);
+                setSignedOut(false);
             } catch (caught) {
                 if (ignore) return;
                 // only a 401 means signed out
@@ -50,11 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             void load();
         }
 
+        const stopListening = onSessionEnded(() => setUser(null));
         void load();
         window.addEventListener("pageshow", onPageShow);
         return () => {
             ignore = true;
             clearTimeout(retry);
+            stopListening();
             window.removeEventListener("pageshow", onPageShow);
         };
     }, []);

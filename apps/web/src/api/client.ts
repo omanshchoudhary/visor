@@ -15,6 +15,7 @@ const BASE = "/api";
 let accessToken: string | undefined;
 let tokenVersion = 0;
 let refreshing: Promise<boolean> | undefined;
+let sessionEnded: (() => void) | undefined;
 
 export function setAccessToken(token: string | undefined): void {
     tokenVersion += 1;
@@ -23,6 +24,14 @@ export function setAccessToken(token: string | undefined): void {
 
 export function getAccessToken(): string | undefined {
     return accessToken;
+}
+
+export function onSessionEnded(listener: () => void): () => void {
+    sessionEnded = listener;
+
+    return () => {
+        if (sessionEnded === listener) sessionEnded = undefined;
+    };
 }
 
 // builds and fires a single raw HTTP call with auth headers attached.
@@ -45,6 +54,7 @@ async function refreshAccessToken(): Promise<boolean> {
         if (response.status === 401) {
             if (tokenVersion === version) {
                 accessToken = undefined;
+                sessionEnded?.();
             }
             return false;
         }
