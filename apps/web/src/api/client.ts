@@ -80,11 +80,13 @@ async function refreshAccessToken(): Promise<boolean> {
 }
 
 async function errorFrom(response: Response): Promise<ApiError> {
+    const fallback = response.statusText || "Something went wrong";
+
     try {
         const body = (await response.json()) as { error?: string };
-        return new ApiError(response.status, body.error ?? response.statusText);
+        return new ApiError(response.status, body.error ?? fallback);
     } catch {
-        return new ApiError(response.status, response.statusText);
+        return new ApiError(response.status, fallback);
     }
 }
 

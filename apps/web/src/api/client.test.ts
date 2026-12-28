@@ -207,6 +207,13 @@ describe("api client", () => {
         expect((error as ApiError).message).toBe("Email taken");
     });
 
+    it("never leaves the message of a failed request empty", async () => {
+        // http/2 has no status text
+        fetchMock.mockResolvedValueOnce(reply({ status: 502 }));
+
+        await expect(api.get("/orgs")).rejects.toThrow("Something went wrong");
+    });
+
     it("returns nothing for a 204", async () => {
         fetchMock.mockResolvedValueOnce(reply({ status: 204 }));
 
