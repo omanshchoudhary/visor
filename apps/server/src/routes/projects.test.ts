@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
 import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -16,7 +15,7 @@ import {
     signUp,
     type Account,
 } from "../test/api.ts";
-import { resetDatabase } from "../test/database.ts";
+import { resetDatabase, untilWaitingForLock } from "../test/database.ts";
 
 describe("project routes", () => {
     beforeEach(async () => {
@@ -303,19 +302,6 @@ describe("project routes", () => {
             }
 
             return rows;
-        }
-
-        async function untilWaitingForLock(): Promise<void> {
-            for (let attempt = 0; attempt < 200; attempt += 1) {
-                const [found] = await prisma.$queryRaw<{ count: number }[]>`
-                    SELECT count(*)::int AS count FROM pg_stat_activity
-                    WHERE datname = current_database() AND wait_event_type = 'Lock'
-                `;
-                if (found !== undefined && found.count > 0) return;
-                await sleep(10);
-            }
-
-            throw new Error("Nothing waited for a lock");
         }
 
         // runs the call against a project row held by another transaction

@@ -15,6 +15,8 @@ const ACCESS_TOKEN_TTL = "15m";
 const DUMMY_PASSWORD_HASH =
     "$argon2id$v=19$m=19456,t=2,p=1$6Wv7Ka0rde83OmQgYDo2rg$CPb0YJNr9onAwzEpp2DICN9eLPScOhWywzx4Pr9k/oY";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// a reload or a second tab can send the old cookie again
+const REFRESH_REUSE_MS = 30 * 1000;
 const RESET_TTL_MS = 60 * 60 * 1000;
 const RESET_COOLDOWN_MS = 60 * 1000;
 const authSecret = new TextEncoder().encode(config.AUTH_SECRET);
@@ -167,15 +169,25 @@ export async function rotateRefreshToken(refreshToken: string): Promise<SessionT
 
     const token = await prisma.refreshToken.findUnique({
         where: { tokenHash },
-        include: { session: true },
+        select: { id: true, sessionId: true },
     });
 
-    if (!token || token.session.revokedAt != null || token.session.expiresAt <= now) {
+    if (!token) {
         throw new HttpError(401, "Invalid refresh token");
     }
 
     const nextRefreshToken = randomToken();
-    const rotated = await prisma.$transaction(async (tx) => {
+    const session = await prisma.$transaction(async (tx) => {
+        // locked first, so a sign-out can't slip in halfway
+        const [live] = await tx.session.updateManyAndReturn({
+            where: { id: token.sessionId, revokedAt: null, expiresAt: { gt: now } },
+            data: { lastUsedAt: now },
+            select: { userId: true, expiresAt: true },
+        });
+        if (live === undefined) {
+            return undefined;
+        }
+
         const spent = await tx.refreshToken.updateMany({
             where: {
                 id: token.id,
@@ -184,7 +196,16 @@ export async function rotateRefreshToken(refreshToken: string): Promise<SessionT
             data: { usedAt: now },
         });
         if (spent.count !== 1) {
-            return false;
+            const justSpent = await tx.refreshToken.count({
+                where: { id: token.id, usedAt: { gt: new Date(now.getTime() - REFRESH_REUSE_MS) } },
+            });
+            if (justSpent !== 1) {
+                await tx.session.update({
+                    where: { id: token.sessionId },
+                    data: { revokedAt: now },
+                });
+                return undefined;
+            }
         }
 
         await tx.refreshToken.create({
@@ -195,26 +216,17 @@ export async function rotateRefreshToken(refreshToken: string): Promise<SessionT
             },
         });
 
-        await tx.session.update({
-            where: { id: token.sessionId },
-            data: { lastUsedAt: now },
-        });
-
-        return true;
+        return live;
     });
 
-    if (!rotated) {
-        await prisma.session.update({
-            where: { id: token.sessionId },
-            data: { revokedAt: now },
-        });
+    if (session === undefined) {
         throw new HttpError(401, "Invalid refresh token");
     }
 
     return {
-        accessToken: await signAccessToken(token.session.userId, token.sessionId),
+        accessToken: await signAccessToken(session.userId, token.sessionId),
         refreshToken: nextRefreshToken,
-        refreshTokenExpiresAt: token.session.expiresAt,
+        refreshTokenExpiresAt: session.expiresAt,
     };
 }
 

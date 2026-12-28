@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { app } from "../app.ts";
 import { prisma } from "../db.ts";
+import type { Prisma } from "../generated/prisma/client.ts";
 import { sendMail } from "../services/mailer.ts";
 import { hashToken, randomToken } from "../services/tokens.ts";
-import { resetDatabase } from "../test/database.ts";
+import { resetDatabase, untilWaitingForLock } from "../test/database.ts";
 
 vi.mock("../services/mailer.ts", () => ({ sendMail: vi.fn() }));
 
@@ -195,17 +196,116 @@ describe("POST /api/auth/refresh", () => {
         expect(response.status).toBe(401);
     });
 
+    async function spentLongAgo(): Promise<void> {
+        await prisma.refreshToken.updateMany({
+            where: { usedAt: { not: null } },
+            data: { usedAt: new Date(Date.now() - 31_000) },
+        });
+    }
+
+    function refresh(cookie: string) {
+        return request(app).post("/api/auth/refresh").set("Cookie", cookie);
+    }
+
+    it("keeps the session when a reload sends the old token again", async () => {
+        const first = await signIn();
+
+        const rotated = await refresh(first);
+        const again = await refresh(first);
+
+        expect(again.status).toBe(200);
+        expect(refreshCookie(again.headers)).not.toBe(refreshCookie(rotated.headers));
+        expect((await refresh(refreshCookie(rotated.headers))).status).toBe(200);
+        expect((await refresh(refreshCookie(again.headers))).status).toBe(200);
+        expect(await prisma.session.count()).toBe(1);
+    });
+
+    it("answers every tab that refreshes at once", async () => {
+        const cookie = await signIn();
+
+        const responses = await Promise.all(Array.from({ length: 40 }, () => refresh(cookie)));
+
+        expect(responses.map((response) => response.status)).toEqual(Array(40).fill(200));
+        const cookies = responses.map((response) => refreshCookie(response.headers));
+        expect(new Set(cookies).size).toBe(40);
+        expect((await refresh(cookies[7] ?? "")).status).toBe(200);
+    });
+
     it("kills the whole session when an old token is replayed", async () => {
         const first = await signIn();
 
-        const rotated = await request(app).post("/api/auth/refresh").set("Cookie", first);
+        const rotated = await refresh(first);
         const second = refreshCookie(rotated.headers);
+        await spentLongAgo();
 
-        const replay = await request(app).post("/api/auth/refresh").set("Cookie", first);
-        const afterReplay = await request(app).post("/api/auth/refresh").set("Cookie", second);
+        const replay = await refresh(first);
+        const afterReplay = await refresh(second);
 
         expect(replay.status).toBe(401);
         expect(afterReplay.status).toBe(401);
+    });
+
+    it("doesn't stretch the time an old token works by using it again", async () => {
+        const cookie = await signIn();
+        await refresh(cookie);
+        const spent = await prisma.refreshToken.findFirstOrThrow({
+            where: { usedAt: { not: null } },
+        });
+
+        await refresh(cookie);
+
+        expect(
+            (await prisma.refreshToken.findUniqueOrThrow({ where: { id: spent.id } })).usedAt,
+        ).toEqual(spent.usedAt);
+    });
+
+    it("refuses a token spent a moment ago once the session is over", async () => {
+        const cookie = await signIn();
+        const ends = [
+            { revokedAt: new Date() },
+            { revokedAt: null, expiresAt: new Date(Date.now() - 1000) },
+        ];
+        await refresh(cookie);
+
+        for (const data of ends) {
+            await prisma.session.updateMany({ data });
+
+            expect((await refresh(cookie)).status).toBe(401);
+        }
+
+        await prisma.user.deleteMany();
+
+        expect((await refresh(cookie)).status).toBe(401);
+    });
+
+    async function whileEnding(
+        cookie: string,
+        end: (tx: Prisma.TransactionClient) => Promise<unknown>,
+    ) {
+        const { pending } = await prisma.$transaction(async (tx) => {
+            await end(tx);
+            const pending = Promise.resolve(refresh(cookie));
+            await untilWaitingForLock();
+
+            return { pending };
+        });
+
+        return pending;
+    }
+
+    it.each([
+        [
+            "sign-out",
+            (tx: Prisma.TransactionClient) =>
+                tx.session.updateMany({ data: { revokedAt: new Date() } }),
+        ],
+        ["account deletion", (tx: Prisma.TransactionClient) => tx.user.deleteMany()],
+    ])("lets %s win when it races with a refresh", async (_name, end) => {
+        const cookie = await signIn();
+
+        expect((await whileEnding(cookie, end)).status).toBe(401);
+        expect(await prisma.refreshToken.count({ where: { usedAt: null } })).toBeLessThanOrEqual(1);
+        expect(await prisma.session.count({ where: { revokedAt: null } })).toBe(0);
     });
 });
 
