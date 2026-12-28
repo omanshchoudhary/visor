@@ -19,6 +19,7 @@ type QueueStats = {
 type EventQueue<T> = {
     add: (item: T) => void;
     flush: () => Promise<void>;
+    sendAll: () => Promise<void>;
     close: () => Promise<void>;
     stats: () => QueueStats;
 };
@@ -88,6 +89,7 @@ export function createEventQueue<T = RequestEvent>(options: QueueOptions<T>): Ev
             }
         },
         flush,
+        sendAll,
         async close() {
             closed = true;
             if (timer) clearInterval(timer);

@@ -453,6 +453,29 @@ describe("visor on shutdown", () => {
         });
     });
 
+    it("keeps recording after the signal until a host that handles it closes", async () => {
+        const target = await receiver();
+        process.on("SIGTERM", () => undefined);
+        const app = express();
+        const middleware = visor({
+            url: target.url,
+            key: "visor_ingest_abc",
+            flushIntervalMs: 60_000,
+        });
+        app.use(middleware);
+        app.get("/slow", (_req, res) => {
+            process.emit("SIGTERM", "SIGTERM");
+            setTimeout(() => res.sendStatus(200), 20);
+        });
+
+        await request(app).get("/slow");
+        await middleware.close();
+
+        expect(target.batches.flat()).toEqual([
+            expect.objectContaining({ route: "/slow", statusCode: 200 }),
+        ]);
+    });
+
     it("reports no deploy after the signal when the host is still finishing", async () => {
         vi.useFakeTimers({ toFake: ["setTimeout"] });
         const reported = vi.fn();

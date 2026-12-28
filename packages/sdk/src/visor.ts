@@ -86,6 +86,10 @@ export function visor(options: VisorOptions): Visor {
         await Promise.all([queue.close(), errorQueue.close()]);
     }
 
+    async function sendWaiting(): Promise<void> {
+        await Promise.all([queue.sendAll(), errorQueue.sendAll()]);
+    }
+
     const middleware = createRequestMiddleware({
         record: (event) => {
             queue.add(event);
@@ -99,7 +103,8 @@ export function visor(options: VisorOptions): Visor {
         const hostHandles = process.listenerCount(signal) > 0;
 
         void Promise.race([
-            closeQueues(),
+            // a host that handles it still has requests to finish
+            hostHandles ? sendWaiting() : closeQueues(),
             new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS).unref()),
         ]).finally(() => {
             if (!hostHandles) process.kill(process.pid, signal);
