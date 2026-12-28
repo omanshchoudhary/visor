@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 
 import { routeTemplate, watchRoute } from "./route.ts";
 
+const CLIENT_CLOSED_REQUEST = 499; // nginx's code, because node still says 200 when nothing was sent
+
 type RecordEvent = (event: RequestEvent) => void;
 
 export type Clock = {
@@ -46,7 +48,7 @@ export function createRequestMiddleware(options: RequestMiddlewareOptions): Requ
                     startedAt,
                     route: routeTemplate(req),
                     method: req.method,
-                    statusCode: res.statusCode,
+                    statusCode: res.headersSent ? res.statusCode : CLIENT_CLOSED_REQUEST,
                     durationUs: Math.round(Number(endMonotonic - startMonotonic) / 1000),
                 });
             } catch (cause) {

@@ -105,7 +105,7 @@ const v = visor({
 
 ## What it sends
 
-For each request: the route template (`/users/:id`, not `/users/42`), method, status code, duration and start time. For each error: its type, message and stack, with the route and method. When your app starts: its version, if there is one.
+For each request: the route template (`/users/:id`, not `/users/42`), method, status code, duration and start time. For each error: its type, message and stack, with the route and method. When your app starts: its version, if there is one. A request whose client hung up before your app answered gets the status code 499.
 
 It never reads headers, bodies, cookies or query values. Emails, card numbers and common formats of tokens, passwords and API keys are masked in your app before an error is sent. Masking is best effort, so an unusual secret can still get through. Keep secrets out of error messages.
 

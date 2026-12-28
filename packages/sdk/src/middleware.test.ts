@@ -1,4 +1,6 @@
 import type { Express } from "express";
+import { once } from "node:events";
+import { connect, type AddressInfo } from "node:net";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 
@@ -141,6 +143,32 @@ describe.each(EXPRESS_VERSIONS)("createRequestMiddleware on %s", (_name, express
         await new Promise((resolve) => setTimeout(resolve, 50));
 
         expect(events).toHaveLength(1);
+    });
+
+    it.each([
+        ["before any answer", false, 499],
+        ["in the middle of an answer", true, 200],
+    ])("records a client that hung up %s", async (_when, answerStarted, expected) => {
+        const app = express();
+        const recorded = new Promise<RequestEvent>((resolve) => {
+            app.use(createRequestMiddleware({ record: resolve }));
+        });
+        const started = new Promise<void>((resolve) => {
+            app.get("/export", (_req, res) => {
+                if (answerStarted) res.write("first line");
+                resolve();
+            });
+        });
+        const server = app.listen(0);
+        await once(server, "listening");
+        const { port } = server.address() as AddressInfo;
+        const client = connect(port, "127.0.0.1");
+        client.write("GET /export HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        await started;
+        client.destroy();
+
+        expect(await recorded).toMatchObject({ route: "/export", statusCode: expected });
+        server.close();
     });
 
     it("uses a real clock when none is given", async () => {
