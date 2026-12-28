@@ -8,8 +8,9 @@ import { app } from "../app.ts";
 import { prisma } from "../db.ts";
 import { createApiKey, createOrganization, createProject, signUp } from "../test/api.ts";
 import { resetDatabase } from "../test/database.ts";
+import { catchUp } from "./catch-up.ts";
 import { floorToHour, floorToMinute } from "./rollup.ts";
-import { catchUp, createScheduler } from "./scheduler.ts";
+import { createScheduler } from "./scheduler.ts";
 
 const MINUTE_MS = 60_000;
 
@@ -125,7 +126,7 @@ describe("late events", () => {
         await scheduler().tick();
         expect(await prisma.routeMinute.count({ where: { minute } })).toBe(0);
 
-        await catchUp(new Date(), 60);
+        await catchUp(new Date());
 
         expect(await prisma.routeMinute.findFirstOrThrow({ where: { minute } })).toMatchObject({
             requests: 1,

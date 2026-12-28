@@ -4,18 +4,14 @@ import { prisma } from "./db.ts";
 import { logger } from "./logger.ts";
 import { createDeliveryJob } from "./services/alert-delivery.ts";
 import { checkAlerts } from "./services/alerts.ts";
+import { createCatchUp } from "./services/catch-up.ts";
 import { createRetentionJob } from "./services/retention.ts";
-import {
-    catchUp,
-    createDayScheduler,
-    createHourScheduler,
-    createScheduler,
-} from "./services/scheduler.ts";
+import { createDayScheduler, createHourScheduler, createScheduler } from "./services/scheduler.ts";
 
 const PORT = config.PORT;
 const ALERT_DELIVERY_INTERVAL_MS = 15_000;
-const CATCH_UP_MINUTES = 60; // events up to an hour old are still accepted
 
+const catchUp = createCatchUp();
 const schedulers = [
     createScheduler({
         intervalMs: config.ROLLUP_INTERVAL_MS,
@@ -37,31 +33,25 @@ const schedulers = [
         minutesDays: config.RETENTION_MINUTES_DAYS,
         hoursDays: config.RETENTION_HOURS_DAYS,
         daysDays: config.RETENTION_DAYS_DAYS,
+        beforePrune: catchUp,
     }),
 ];
-
-let stopping = false;
 
 const server = app.listen(PORT, (error) => {
     if (error) {
         throw error;
     }
     logger.info(`Server is running on port ${PORT}`);
-    catchUp(new Date(), CATCH_UP_MINUTES)
-        .catch((error: unknown) => {
-            logger.error({ error }, "startup catch-up failed");
-        })
-        .finally(() => {
-            if (stopping) return;
-            for (const scheduler of schedulers) {
-                scheduler.start();
-            }
-        });
+    for (const scheduler of schedulers) {
+        scheduler.start();
+    }
+    catchUp().catch((error: unknown) => {
+        logger.error({ err: error }, "startup catch-up failed");
+    });
 });
 
 function shutdown(signal: string): void {
     logger.info(`${signal} received, shutting down`);
-    stopping = true;
     for (const scheduler of schedulers) {
         scheduler.stop();
     }

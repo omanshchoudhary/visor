@@ -45,18 +45,26 @@ async function deleteInBatches(
 }
 
 // two visor servers running this at once is harmless, a row can only be deleted once
-export async function pruneOldData(options: RetentionOptions, now = new Date()): Promise<Pruned> {
+export async function pruneOldData(
+    options: RetentionOptions,
+    now = new Date(),
+    unrolledDays: Date[] = [],
+): Promise<Pruned> {
     const limit = options.batchSize ?? BATCH_SIZE;
     const events = cutoff(now, options.eventsDays);
     const minutes = cutoff(now, options.minutesDays);
     const hours = cutoff(now, options.hoursDays);
     const days = cutoff(now, options.daysDays);
+    const unrolled = unrolledDays.map((day) => day.toISOString());
 
     return {
         events: await deleteInBatches(
             (batch) => prisma.$executeRaw`
                 DELETE FROM "Event" WHERE ctid IN (
-                    SELECT ctid FROM "Event" WHERE "startedAt" < ${events} LIMIT ${batch}
+                    SELECT ctid FROM "Event"
+                    WHERE "startedAt" < ${events}
+                        AND date_trunc('day', "startedAt", 'UTC') <> ALL(${unrolled}::timestamptz[])
+                    LIMIT ${batch}
                 )`,
             limit,
         ),
@@ -70,14 +78,20 @@ export async function pruneOldData(options: RetentionOptions, now = new Date()):
         minutes: await deleteInBatches(
             (batch) => prisma.$executeRaw`
                 DELETE FROM "RouteMinute" WHERE ctid IN (
-                    SELECT ctid FROM "RouteMinute" WHERE "minute" < ${minutes} LIMIT ${batch}
+                    SELECT ctid FROM "RouteMinute"
+                    WHERE "minute" < ${minutes}
+                        AND date_trunc('day', "minute", 'UTC') <> ALL(${unrolled}::timestamptz[])
+                    LIMIT ${batch}
                 )`,
             limit,
         ),
         hours: await deleteInBatches(
             (batch) => prisma.$executeRaw`
                 DELETE FROM "RouteHour" WHERE ctid IN (
-                    SELECT ctid FROM "RouteHour" WHERE "hour" < ${hours} LIMIT ${batch}
+                    SELECT ctid FROM "RouteHour"
+                    WHERE "hour" < ${hours}
+                        AND date_trunc('day', "hour", 'UTC') <> ALL(${unrolled}::timestamptz[])
+                    LIMIT ${batch}
                 )`,
             limit,
         ),
@@ -108,6 +122,7 @@ export async function pruneOldData(options: RetentionOptions, now = new Date()):
 
 export type RetentionJobOptions = RetentionOptions & {
     intervalMs: number;
+    beforePrune?: (now: Date) => Promise<Date[]>; // answers with the days to keep
 };
 
 export function createRetentionJob(options: RetentionJobOptions): Scheduler {
@@ -115,7 +130,8 @@ export function createRetentionJob(options: RetentionJobOptions): Scheduler {
         intervalMs: options.intervalMs,
         errorMessage: "retention run failed",
         async onTick(now) {
-            const pruned = await pruneOldData(options, now);
+            const unrolledDays = await options.beforePrune?.(now);
+            const pruned = await pruneOldData(options, now, unrolledDays);
             const total =
                 pruned.events +
                 pruned.errors +

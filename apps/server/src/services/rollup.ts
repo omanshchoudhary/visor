@@ -253,6 +253,11 @@ function foldAggregateBuckets<TRow extends RouteMetrics>(
     return [...rows.values()];
 }
 
+// fewer than stored means retention took some of the source rows
+function requestsIn(rows: Metrics[]): number {
+    return rows.reduce((sum, row) => sum + row.requests, 0);
+}
+
 export type RouteHourRow = Metrics & {
     projectId: string;
     route: string;
@@ -275,6 +280,12 @@ export async function rollupHour(hour: Date): Promise<number> {
             ...base,
             hour: from,
         }));
+
+        const stored = await tx.routeHour.aggregate({
+            where: { hour: from },
+            _sum: { requests: true },
+        });
+        if (requestsIn(rows) < (stored._sum.requests ?? 0)) return 0;
 
         await tx.routeHour.deleteMany({ where: { hour: from } });
         await tx.routeHour.createMany({ data: rows });
@@ -305,6 +316,12 @@ export async function rollupDay(day: Date): Promise<number> {
             ...base,
             day: from,
         }));
+
+        const stored = await tx.routeDay.aggregate({
+            where: { day: from },
+            _sum: { requests: true },
+        });
+        if (requestsIn(rows) < (stored._sum.requests ?? 0)) return 0;
 
         await tx.routeDay.deleteMany({ where: { day: from } });
         await tx.routeDay.createMany({ data: rows });
