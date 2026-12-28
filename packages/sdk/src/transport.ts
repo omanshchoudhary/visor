@@ -110,8 +110,10 @@ export function createTransport(
                 }
 
                 const message = await serverMessage(response);
+                // fetch leaves the key behind when it follows one to another address
+                const redirect = response.redirected ? `, after a redirect to ${response.url}` : "";
                 error = new Error(
-                    `ingest failed: ${response.status}${message ? ` ${message}` : ""}`,
+                    `ingest failed: ${response.status}${message ? ` ${message}` : ""}${redirect}`,
                 );
             } catch (cause) {
                 error = cause instanceof Error ? cause : new Error(String(cause));

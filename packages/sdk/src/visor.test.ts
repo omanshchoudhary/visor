@@ -276,6 +276,35 @@ describe("visor", () => {
         expect(crashes).toEqual([]);
     });
 
+    it("names the redirect when the url is an old address, instead of blaming the key", async () => {
+        const moved = express();
+        moved.post("/api/ingest", (req, res) => {
+            res.status(req.headers.authorization === undefined ? 401 : 202);
+            res.json({ error: "Invalid ingest key" });
+        });
+        const target = await listen(moved);
+        const old = express();
+        old.use((req, res) => {
+            res.redirect(308, `${target}${req.originalUrl}`);
+        });
+        const errors: string[] = [];
+        const app = express();
+        const middleware = visor({
+            url: await listen(old),
+            key: "visor_ingest_abc",
+            batchSize: 1,
+            onError: (error) => errors.push(error.message),
+        });
+
+        app.use(middleware);
+        await request(app).get("/");
+        await middleware.close();
+
+        expect(errors).toEqual([
+            `ingest failed: 401 Invalid ingest key, after a redirect to ${target}/api/ingest`,
+        ]);
+    });
+
     it("leaves the host app alone when visor is unreachable", async () => {
         const app = express();
         const middleware = visor({
