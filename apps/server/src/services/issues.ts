@@ -11,6 +11,7 @@ export type StackFrame = {
 const FRAME_LINE = /^\s*at\s+(.*)$/;
 const AS_ALIAS = /\s+\[as [^\]]+\]/;
 const UNNAMED = "<anonymous>";
+const PROMISE_INDEX = /^index \d+$/; // Promise.all says which item failed where the file goes
 
 function isAppFile(file: string): boolean {
     // built-ins like JSON.parse have no file
@@ -25,6 +26,8 @@ function isAppFile(file: string): boolean {
 }
 
 function parseLocation(location: string): Pick<StackFrame, "file" | "line" | "column"> {
+    if (PROMISE_INDEX.test(location)) return { file: UNNAMED, line: null, column: null };
+
     const withColumn = /^(.*):(\d+):(\d+)$/.exec(location);
 
     if (

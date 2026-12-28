@@ -51,6 +51,16 @@ describe("parseStack", () => {
             }),
         },
         {
+            line: "    at async Promise.all (index 3)",
+            frame: frame({
+                function: "Promise.all",
+                file: "<anonymous>",
+                line: null,
+                column: null,
+                app: false,
+            }),
+        },
+        {
             line: "    at charge (native)",
             frame: frame({ file: "native", line: null, column: null, app: false }),
         },
@@ -116,6 +126,21 @@ describe("fingerprintOf", () => {
         expect(fingerprint("TypeError", "nope", left)).toBe(
             fingerprint("TypeError", "nope", right),
         );
+    });
+
+    it("is the same whichever item of a Promise.all failed", () => {
+        const printOf = (index: number) =>
+            fingerprintOf(
+                "Error",
+                "no",
+                parseStack(
+                    `Error: no\n    at charge (src/checkout.ts:10:4)\n    at async Promise.all (index ${index})\n    at async pay (src/checkout.ts:20:4)`,
+                ),
+                "POST",
+                "/checkout",
+            );
+
+        expect(printOf(1)).toBe(printOf(0));
     });
 
     it("changes when the type or the top app frame changes", () => {
