@@ -87,18 +87,11 @@ export function routeTemplate(req: Request): string {
 
     base = maskLiveSegments(base);
 
-    const routePath =
-        typeof route.path === "string"
-            ? route.path
-            : Array.isArray(route.path)
-              ? typeof route.path[0] === "string"
-                  ? route.path[0]
-                  : ""
-              : route.path instanceof RegExp
-                ? route.path.source
-                : "";
+    const path: unknown = Array.isArray(route.path) ? route.path[0] : route.path;
+    const routePath = typeof path === "string" ? path : path instanceof RegExp ? path.source : "";
 
-    const joined = `${base}${routePath}`.replace(/\/+/g, "/");
+    // an older visor server refuses a whole batch over one empty route
+    const joined = `${base}${routePath}`.replace(/\/+/g, "/") || "/";
 
     return joined.length > 1 ? joined.replace(/\/$/, "") : joined;
 }

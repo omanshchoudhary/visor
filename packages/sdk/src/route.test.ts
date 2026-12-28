@@ -160,6 +160,19 @@ describe.each(EXPRESS_VERSIONS)("routeTemplate on %s", (_name, express: ExpressL
         expect(template).toBe("/people/:name/orders");
     });
 
+    it.each([
+        ["a list of patterns", [/^\/reports$/, /^\/exports$/], "/reports", "^\\/reports$"],
+        ["an empty path", "", "/", "/"],
+    ])("never leaves the route empty for %s", async (_kind, routePath, path, expected) => {
+        const template = await templateFor((app) => {
+            app.get(routePath, (_req, res) => {
+                res.sendStatus(200);
+            });
+        }, path);
+
+        expect(template).toBe(expected);
+    });
+
     it("walks two levels of mounted routers", async () => {
         const template = await templateFor((app) => {
             const keys = express.Router({ mergeParams: true });
