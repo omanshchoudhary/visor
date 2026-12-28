@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { app } from "../app.ts";
 import { prisma } from "../db.ts";
 import { addMember, createOrganization, createProject, signUp } from "../test/api.ts";
-import { resetDatabase } from "../test/database.ts";
+import { resetDatabase, untilWaitingForLock } from "../test/database.ts";
 
 const credentials = {
     email: "ada@example.com",
@@ -149,6 +149,26 @@ describe("POST /api/users/me/password", () => {
         expect(oldRefresh.status).toBe(401);
         expect(oldPassword.status).toBe(401);
         expect(newPassword.status).toBe(200);
+    });
+
+    it("doesn't undo a password reset that lands at the same moment", async () => {
+        const { accessToken } = await signIn();
+
+        const { pending } = await prisma.$transaction(async (tx) => {
+            await tx.user.updateMany({ data: { passwordHash: "new" } });
+            const pending = Promise.resolve(
+                request(app)
+                    .post("/api/users/me/password")
+                    .set("Authorization", `Bearer ${accessToken}`)
+                    .send({ currentPassword: credentials.password, newPassword: "password2" }),
+            );
+            await Promise.race([pending, untilWaitingForLock()]);
+
+            return { pending };
+        });
+
+        expect((await pending).status).toBe(401);
+        expect((await prisma.user.findFirstOrThrow()).passwordHash).toBe("new");
     });
 });
 

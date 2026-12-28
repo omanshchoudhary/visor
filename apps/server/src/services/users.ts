@@ -3,7 +3,7 @@ import { hash, verify } from "@node-rs/argon2";
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import type { Prisma } from "../generated/prisma/client.ts";
-import { throwIfNotFound } from "./helpers.ts";
+import { isPrismaError, throwIfNotFound } from "./helpers.ts";
 import { clearOrganizations } from "./projects.ts";
 import { inSerializableTransaction } from "./transactions.ts";
 
@@ -67,14 +67,24 @@ export async function changePassword(userId: string, input: ChangePasswordInput)
 
     const passwordHash = await hash(input.newPassword);
 
-    // a new password logs every device out, so both writes land together
-    await prisma.$transaction([
-        prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
-        prisma.session.updateMany({
-            where: { userId, revokedAt: null },
-            data: { revokedAt: new Date() },
-        }),
-    ]);
+    try {
+        // a new password logs every device out, so both writes land together
+        await prisma.$transaction([
+            prisma.user.update({
+                where: { id: userId, passwordHash: user.passwordHash },
+                data: { passwordHash },
+            }),
+            prisma.session.updateMany({
+                where: { userId, revokedAt: null },
+                data: { revokedAt: new Date() },
+            }),
+        ]);
+    } catch (error) {
+        if (isPrismaError(error, "P2025")) {
+            throw new HttpError(401, "Invalid password");
+        }
+        throw error;
+    }
 }
 
 async function organizationsLeftBy(
