@@ -11,7 +11,7 @@ export function statusTone(statusCode: number): StatusTone {
 
 export type ActivityState = "waiting" | "quiet" | "live";
 
-// single events are deleted after some days, the numbers made from them stay longer
+// events are deleted sooner than the numbers made from them
 export function activityState({ lastEvent, hasHistory }: ProjectActivity): ActivityState {
     if (lastEvent !== null) return "live";
 

@@ -13,6 +13,7 @@ import { RangeChips } from "../components/range-chips.tsx";
 import { RoutePanel, RouteTile } from "../components/route-ui.tsx";
 import { Spinner } from "../components/spinner.tsx";
 import { errorMessage } from "../components/ui.ts";
+import { chartPoints } from "../metrics/chart-format.ts";
 import { formatCount, formatMs, formatPercent } from "../metrics/format.ts";
 import { errorRateTone, routesPath } from "../metrics/route-table.ts";
 import { useRange } from "../metrics/use-range.ts";
@@ -91,12 +92,13 @@ function DetailBody({ organizationId, projectId, method, route, range }: BodyPro
     const { data, error, loading } = useRefreshing(
         `${organizationId}:${projectId}:${method}:${route}:${range}`,
         async () => {
+            const now = Date.now();
             const [detail, deploys] = await Promise.all([
                 getRouteDetail(organizationId, projectId, method, route, range),
                 listDeployMarks(organizationId, projectId, range),
             ]);
 
-            return { ...detail, deploys };
+            return { ...detail, series: chartPoints(detail.series, now), deploys };
         },
     );
 
@@ -151,7 +153,12 @@ function Detail({ data, range }: { data: RouteDetail & { deploys: DeployMark[] }
             </div>
             <div className="grid min-w-0 gap-6 lg:grid-cols-2">
                 <TrafficChart points={data.series} range={range} deploys={data.deploys} />
-                <ErrorsChart points={data.series} range={range} deploys={data.deploys} />
+                <ErrorsChart
+                    points={data.series}
+                    range={range}
+                    deploys={data.deploys}
+                    failed={data.errorRate > 0}
+                />
             </div>
             <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
                 <RoutePanel title="Latency distribution">

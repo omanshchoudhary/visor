@@ -19,7 +19,7 @@ import { Label } from "@visorhq/ui";
 
 import type { DeployMark } from "../api/deploys.ts";
 import type { IssuePoint } from "../api/issues.ts";
-import type { Range, SeriesPoint } from "../api/metrics.ts";
+import type { Range } from "../api/metrics.ts";
 import {
     dayTicks,
     errorRate,
@@ -27,10 +27,11 @@ import {
     formatTick,
     hasAny,
 } from "../metrics/chart-format.ts";
+import type { ChartPoint } from "../metrics/chart-format.ts";
 import { deployNote, marksByPoint } from "../metrics/deploys.ts";
 import { RANGE_NAMES, formatCount, formatMs, formatPercent } from "../metrics/format.ts";
 
-type ChartProps = { points: SeriesPoint[]; range: Range; deploys?: DeployMark[] };
+type ChartProps = { points: ChartPoint[]; range: Range; deploys?: DeployMark[] };
 
 type Series = { name: string; color: string };
 
@@ -39,6 +40,8 @@ const AMBER = "var(--color-series-amber)";
 const CRITICAL = "var(--color-critical)";
 const HEIGHT = 200;
 const MARGIN = { top: 8, right: 8, bottom: 0, left: 0 };
+const COUNTING = "Still counting";
+const COUNTING_ONLY = "Still counting requests";
 const TICK = { fill: "var(--color-muted)", fontSize: 11, fontFamily: "var(--font-mono)" };
 
 function LineKey({ color }: { color: string }) {
@@ -129,7 +132,7 @@ function TooltipBox({
     );
 }
 
-function tooltip<T = SeriesPoint>(render: (point: T) => ReactNode) {
+function tooltip<T = ChartPoint>(render: (point: T) => ReactNode) {
     return ({ active, payload }: TooltipContentProps) => {
         const point = payload[0]?.payload as T | undefined;
         if (!active || point === undefined) return null;
@@ -185,6 +188,10 @@ function deployLines(marks: Map<string, DeployMark[]>) {
 
 const cursor = { stroke: "var(--color-line-strong)", strokeWidth: 1 };
 
+function emptyText(points: ChartPoint[], text: string): string {
+    return points.some((point) => point.counting) ? COUNTING_ONLY : text;
+}
+
 function compactCount(value: number): string {
     return new Intl.NumberFormat("en-US", { notation: "compact" }).format(value);
 }
@@ -192,11 +199,17 @@ function compactCount(value: number): string {
 export function TrafficChart({ points, range, deploys = [] }: ChartProps) {
     const marks = marksByPoint(points, deploys);
     const empty = !hasAny(points, ["requests"]);
+    const data = points.map((point) => (point.counting ? { ...point, requests: null } : point));
     const content = tooltip((point) => (
         <TooltipBox
             time={formatPointTime(point.t)}
             deploys={marks.get(point.t)}
-            rows={[{ name: "Requests", color: BLUE, value: formatCount(point.requests) }]}
+            rows={
+                point.counting
+                    ? []
+                    : [{ name: "Requests", color: BLUE, value: formatCount(point.requests) }]
+            }
+            note={point.counting ? COUNTING : undefined}
         />
     ));
 
@@ -204,14 +217,19 @@ export function TrafficChart({ points, range, deploys = [] }: ChartProps) {
         <ChartFrame
             title="Requests"
             empty={empty}
-            emptyText="No requests in this range"
+            emptyText={emptyText(points, "No requests in this range")}
             marked={marks.size > 0}
         >
             <ResponsiveContainer width="100%" height={HEIGHT}>
-                <AreaChart data={points} margin={MARGIN}>
+                <AreaChart data={data} margin={MARGIN}>
                     {axes(points, range, compactCount, 4, empty)}
                     {deployLines(marks)}
-                    <Tooltip content={content} cursor={cursor} isAnimationActive={false} />
+                    <Tooltip
+                        content={content}
+                        cursor={cursor}
+                        filterNull={false}
+                        isAnimationActive={false}
+                    />
                     <Area
                         type="linear"
                         dataKey="requests"
@@ -229,10 +247,18 @@ export function TrafficChart({ points, range, deploys = [] }: ChartProps) {
     );
 }
 
-export function ErrorsChart({ points, range, deploys = [] }: ChartProps) {
+export function ErrorsChart({
+    points,
+    range,
+    deploys = [],
+    failed,
+}: ChartProps & { failed: boolean }) {
     const marks = marksByPoint(points, deploys);
     const empty = !hasAny(points, ["errors"]);
-    const data = points.map((point) => ({ ...point, rate: errorRate(point) }));
+    const data = points.map((point) => ({
+        ...point,
+        rate: point.counting ? null : errorRate(point),
+    }));
     const content = tooltip((point) => (
         <TooltipBox
             time={formatPointTime(point.t)}
@@ -249,9 +275,11 @@ export function ErrorsChart({ points, range, deploys = [] }: ChartProps) {
                       ]
             }
             note={
-                point.requests === 0
-                    ? "No requests"
-                    : `${formatCount(point.errors)} of ${formatCount(point.requests)} requests`
+                point.counting
+                    ? COUNTING
+                    : point.requests === 0
+                      ? "No requests"
+                      : `${formatCount(point.errors)} of ${formatCount(point.requests)} requests`
             }
         />
     ));
@@ -260,14 +288,19 @@ export function ErrorsChart({ points, range, deploys = [] }: ChartProps) {
         <ChartFrame
             title="5xx error rate"
             empty={empty}
-            emptyText="No 5xx errors in this range"
+            emptyText={emptyText(failed ? points : [], "No 5xx errors in this range")}
             marked={marks.size > 0}
         >
             <ResponsiveContainer width="100%" height={HEIGHT}>
                 <AreaChart data={data} margin={MARGIN}>
                     {axes(points, range, (value) => formatPercent(value), 0.01, empty)}
                     {deployLines(marks)}
-                    <Tooltip content={content} cursor={cursor} isAnimationActive={false} />
+                    <Tooltip
+                        content={content}
+                        cursor={cursor}
+                        filterNull={false}
+                        isAnimationActive={false}
+                    />
                     <Area
                         type="linear"
                         dataKey="rate"
@@ -290,7 +323,7 @@ const LATENCY: Series[] = [
     { name: "p95", color: AMBER },
 ];
 
-function lonely(points: SeriesPoint[], index: number): boolean {
+function lonely(points: ChartPoint[], index: number): boolean {
     const quiet = (at: number) => (points[at]?.requests ?? 0) === 0;
     return !quiet(index) && quiet(index - 1) && quiet(index + 1);
 }
@@ -313,7 +346,7 @@ export function LatencyChart({ points, range, deploys = [] }: ChartProps) {
                           { name: "p50", color: BLUE, value: formatMs(point.p50) },
                       ]
             }
-            note={point.requests === 0 ? "No requests" : undefined}
+            note={point.counting ? COUNTING : point.requests === 0 ? "No requests" : undefined}
         />
     ));
 
@@ -323,7 +356,7 @@ export function LatencyChart({ points, range, deploys = [] }: ChartProps) {
             marked={marks.size > 0}
             legend={LATENCY}
             empty={empty}
-            emptyText="No requests in this range"
+            emptyText={emptyText(points, "No requests in this range")}
         >
             <ResponsiveContainer width="100%" height={HEIGHT}>
                 <LineChart data={data} margin={MARGIN}>

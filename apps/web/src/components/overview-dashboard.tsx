@@ -6,7 +6,9 @@ import { Label, cx } from "@visorhq/ui";
 import { listDeployMarks } from "../api/deploys.ts";
 import type { DeployMark } from "../api/deploys.ts";
 import { getOverview, getSeries, listRouteStats } from "../api/metrics.ts";
-import type { Overview, Range, RouteStat, SeriesPoint } from "../api/metrics.ts";
+import type { Overview, Range, RouteStat } from "../api/metrics.ts";
+import { chartPoints } from "../metrics/chart-format.ts";
+import type { ChartPoint } from "../metrics/chart-format.ts";
 import {
     DEFAULT_RANGE,
     RANGE_NAMES,
@@ -34,7 +36,7 @@ const toneText: Record<DeltaTone, string> = {
 
 type Data = {
     overview: Overview;
-    series: SeriesPoint[];
+    series: ChartPoint[];
     routes: RouteStat[];
     deploys: DeployMark[];
 };
@@ -186,7 +188,12 @@ function Body({ data, range, paths }: { data: Data; range: Range; paths: Paths }
             <Tiles overview={data.overview} />
             <TrafficChart points={data.series} range={range} deploys={data.deploys} />
             <div className="grid gap-6 lg:grid-cols-2">
-                <ErrorsChart points={data.series} range={range} deploys={data.deploys} />
+                <ErrorsChart
+                    points={data.series}
+                    range={range}
+                    deploys={data.deploys}
+                    failed={data.overview.errorRate > 0}
+                />
                 <LatencyChart points={data.series} range={range} deploys={data.deploys} />
             </div>
             <div className="grid gap-6 lg:grid-cols-2">
@@ -216,13 +223,14 @@ export function OverviewDashboard({ organizationId, projectId }: OverviewDashboa
     const { data, error, loading } = useRefreshing<Data>(
         `${organizationId}:${projectId}:${range}`,
         async () => {
+            const now = Date.now();
             const [overview, series, routes, deploys] = await Promise.all([
                 getOverview(organizationId, projectId, range),
                 getSeries(organizationId, projectId, range),
                 listRouteStats(organizationId, projectId, range),
                 listDeployMarks(organizationId, projectId, range),
             ]);
-            return { overview, series, routes, deploys };
+            return { overview, series: chartPoints(series, now), routes, deploys };
         },
     );
 

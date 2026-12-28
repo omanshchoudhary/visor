@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { dayTicks, errorRate, formatPointTime, formatTick, hasAny } from "./chart-format.ts";
+import type { SeriesPoint } from "../api/metrics.ts";
+import {
+    chartPoints,
+    dayTicks,
+    errorRate,
+    formatPointTime,
+    formatTick,
+    hasAny,
+} from "./chart-format.ts";
+import { marksByPoint } from "./deploys.ts";
 
 const at = "2026-12-06T09:05:00.000Z";
 
@@ -91,5 +100,71 @@ describe("dayTicks", () => {
             "2026-12-05T22:00:00.000Z",
             "2026-12-07T00:00:00.000Z",
         ]);
+    });
+});
+
+describe("chartPoints", () => {
+    const MINUTE = 60_000;
+    const now = new Date("2026-12-06T10:07:10.000Z").getTime();
+
+    // the server stops at the last bucket it has fully counted
+    function series(last: string, step: number, requests = 40): SeriesPoint[] {
+        return Array.from({ length: 5 }, (_, index) => ({
+            t: new Date(new Date(last).getTime() - (4 - index) * step).toISOString(),
+            requests,
+            errors: 1,
+            p50: 10,
+            p95: 20,
+        }));
+    }
+
+    const minutes = series("2026-12-06T10:04:00.000Z", MINUTE);
+    const counting = (points: { t: string; counting?: boolean }[]) =>
+        points.filter((point) => point.counting).map((point) => point.t.slice(11, 16));
+
+    it("runs up to now with the buckets the server is still counting", () => {
+        const hours = series("2026-12-06T09:00:00.000Z", 60 * MINUTE);
+
+        expect(counting(chartPoints(minutes, now))).toEqual(["10:05", "10:06", "10:07"]);
+        expect(counting(chartPoints(hours, now))).toEqual(["10:00"]);
+        expect(chartPoints(hours, now).at(-1)).toEqual({
+            t: "2026-12-06T10:00:00.000Z",
+            requests: 0,
+            errors: 0,
+            p50: 0,
+            p95: 0,
+            counting: true,
+        });
+    });
+
+    it("draws every bucket the server sends", () => {
+        const newProject = series("2026-12-06T10:00:00.000Z", 15 * MINUTE);
+
+        expect(chartPoints(newProject, now)).toEqual(newProject);
+        expect(chartPoints(minutes, now).slice(0, 5)).toEqual(minutes);
+    });
+
+    it("keeps real zeros", () => {
+        const quiet = series("2026-12-06T10:04:00.000Z", MINUTE, 0);
+
+        expect(chartPoints(quiet, now).filter((point) => !point.counting)).toEqual(quiet);
+    });
+
+    it("still draws the chart when the clock of the visitor is wrong", () => {
+        const hours = 5 * 60 * MINUTE;
+
+        expect(chartPoints(minutes, now - hours)).toEqual(minutes);
+        expect(chartPoints(minutes, now + hours)).toEqual(minutes);
+    });
+
+    it("leaves a deploy on the unfinished bucket it happened in", () => {
+        const deploy = { version: "a1", url: null, deployedAt: "2026-12-06T10:06:40.000Z" };
+        const marks = marksByPoint(chartPoints(minutes, now), [deploy]);
+
+        expect([...marks.keys()]).toEqual(["2026-12-06T10:06:00.000Z"]);
+    });
+
+    it("has nothing to do without points", () => {
+        expect(chartPoints([], now)).toEqual([]);
     });
 });

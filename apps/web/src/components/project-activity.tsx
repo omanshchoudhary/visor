@@ -290,8 +290,8 @@ function Live({ lastEvent, justArrived, failed }: LiveProps) {
             </div>
             {justArrived ? (
                 <p className="border-t border-line px-6 py-4 text-[13px] leading-[1.7] text-fg-2">
-                    Your app, the SDK and Visor are connected. New requests show up in the charts
-                    within a couple of minutes.
+                    Your app, the SDK and Visor are connected. New requests are counted below within
+                    a couple of minutes.
                 </p>
             ) : null}
         </section>

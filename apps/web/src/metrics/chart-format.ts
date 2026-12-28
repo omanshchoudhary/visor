@@ -61,6 +61,44 @@ export function hasAny(points: SeriesPoint[], keys: (keyof Omit<SeriesPoint, "t"
     return points.some((point) => keys.some((key) => point[key] > 0));
 }
 
+export type ChartPoint = SeriesPoint & { counting?: boolean };
+
+const MOST_MISSING = 10;
+
+function startOf(point: { t: string }): number {
+    return new Date(point.t).getTime();
+}
+
+function stillCounting(at: number): ChartPoint {
+    return {
+        t: new Date(at).toISOString(),
+        requests: 0,
+        errors: 0,
+        p50: 0,
+        p95: 0,
+        counting: true,
+    };
+}
+
+// the server leaves out the buckets it is still adding up
+export function chartPoints(points: SeriesPoint[], now: number): ChartPoint[] {
+    const [first, second] = points;
+    const last = points.at(-1);
+    if (first === undefined || second === undefined || last === undefined) return points;
+
+    const step = startOf(second) - startOf(first);
+    const missing = Math.max(0, Math.floor((now - startOf(last)) / step));
+    // capped, because the visitor's clock can be wrong
+    const added = missing > MOST_MISSING ? 0 : missing;
+
+    return [
+        ...points,
+        ...Array.from({ length: added }, (_, index) =>
+            stillCounting(startOf(last) + (index + 1) * step),
+        ),
+    ];
+}
+
 export function dayTicks(
     points: { t: string }[],
     range: Range,
