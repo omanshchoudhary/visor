@@ -18,6 +18,7 @@ async function createDatabase(): Promise<void> {
         if (existing.rowCount === 0) {
             await client.query(`CREATE DATABASE "${database}"`);
         }
+        await client.query(`ALTER DATABASE "${database}" SET timezone = 'Asia/Kolkata'`);
     } finally {
         await client.end();
     }
