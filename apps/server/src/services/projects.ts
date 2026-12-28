@@ -1,5 +1,6 @@
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
+import type { Prisma } from "../generated/prisma/client.ts";
 import { requireMembership } from "./access.ts";
 import { DEFAULT_RULES } from "./alert-state.ts";
 import { isPrismaError, throwIfConflict, throwIfNotFound } from "./helpers.ts";
@@ -152,13 +153,9 @@ export async function updateProject(
 }
 
 // ingest waits while the project row is being deleted, so keys and big tables go first
-export async function deleteProject(
-    actorUserId: string,
-    organizationId: string,
-    projectId: string,
-): Promise<void> {
-    await requireMembership(actorUserId, organizationId, "ADMIN");
-    await requireProject(organizationId, projectId);
+async function clearProjects(where: Prisma.ProjectWhereInput): Promise<void> {
+    const projects = await prisma.project.findMany({ where, select: { id: true } });
+    const projectId = { in: projects.map((project) => project.id) };
 
     await prisma.apiKey.updateMany({
         where: { projectId, revokedAt: null },
@@ -170,6 +167,21 @@ export async function deleteProject(
     await prisma.routeMinute.deleteMany({ where: { projectId } });
     await prisma.routeHour.deleteMany({ where: { projectId } });
     await prisma.routeDay.deleteMany({ where: { projectId } });
+}
+
+export async function clearOrganizations(organizationIds: string[]): Promise<void> {
+    await clearProjects({ organizationId: { in: organizationIds } });
+}
+
+export async function deleteProject(
+    actorUserId: string,
+    organizationId: string,
+    projectId: string,
+): Promise<void> {
+    await requireMembership(actorUserId, organizationId, "ADMIN");
+    await requireProject(organizationId, projectId);
+
+    await clearProjects({ id: projectId });
 
     try {
         await prisma.project.delete({ where: { id: projectId } });

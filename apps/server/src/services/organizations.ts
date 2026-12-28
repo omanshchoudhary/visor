@@ -6,6 +6,7 @@ import { logger } from "../logger.ts";
 import { requireMembership } from "./access.ts";
 import { isPrismaError, normalizeEmail, throwIfNotFound } from "./helpers.ts";
 import { sendMail } from "./mailer.ts";
+import { clearOrganizations } from "./projects.ts";
 import { inviteRateLimiter } from "./rate-limit.ts";
 import { hashToken, randomToken } from "./tokens.ts";
 import { inSerializableTransaction } from "./transactions.ts";
@@ -141,6 +142,8 @@ export async function deleteOrganization(
     organizationId: string,
 ): Promise<void> {
     await requireMembership(actorUserId, organizationId, "ADMIN");
+    await clearOrganizations([organizationId]);
+
     try {
         await prisma.organization.delete({ where: { id: organizationId } });
     } catch (error) {

@@ -397,28 +397,65 @@ describe("project routes", () => {
             expect((await send(neighbour.key)).status).toBe(202);
         });
 
-        it("refuses the keys and clears the big tables before it locks the project", async () => {
+        const owners: [string, () => PromiseLike<{ status: number }>][] = [
+            ["project", () => remove(owner)],
+            [
+                "organization",
+                () =>
+                    request(app)
+                        .delete(`/api/orgs/${organizationId}`)
+                        .set("Authorization", `Bearer ${owner.token}`),
+            ],
+            [
+                "account",
+                () =>
+                    request(app)
+                        .delete("/api/users/me")
+                        .set("Authorization", `Bearer ${owner.token}`),
+            ],
+        ];
+
+        it.each(owners)(
+            "refuses the keys and clears the big tables before it locks the %s",
+            async (_name, call) => {
+                await fill(projectId, owner.userId);
+
+                const response = await whileHolding(
+                    (tx) => tx.$executeRaw`SELECT 1 FROM "Project" FOR KEY SHARE`,
+                    call,
+                    async () => {
+                        const { Event, ErrorEvent, RouteMinute, RouteHour, RouteDay } =
+                            await rowsOf(projectId);
+
+                        expect({ Event, ErrorEvent, RouteMinute, RouteHour, RouteDay }).toEqual({
+                            Event: 0,
+                            ErrorEvent: 0,
+                            RouteMinute: 0,
+                            RouteHour: 0,
+                            RouteDay: 0,
+                        });
+                        expect((await send(key)).status).toBe(401);
+                    },
+                );
+
+                expect(response.status).toBe(204);
+                expect(await prisma.project.count()).toBe(0);
+            },
+        );
+
+        it("clears nothing when the account can't be deleted yet", async () => {
+            const member = await signUp("member@example.com");
+            await addMember(member, organizationId, "MEMBER");
             await fill(projectId, owner.userId);
+            const before = await rowsOf(projectId);
 
-            const response = await whileHolding(
-                (tx) => tx.$executeRaw`SELECT 1 FROM "Project" FOR KEY SHARE`,
-                () => remove(owner),
-                async () => {
-                    const { Event, ErrorEvent, RouteMinute, RouteHour, RouteDay } =
-                        await rowsOf(projectId);
+            const response = await request(app)
+                .delete("/api/users/me")
+                .set("Authorization", `Bearer ${owner.token}`);
 
-                    expect({ Event, ErrorEvent, RouteMinute, RouteHour, RouteDay }).toEqual({
-                        Event: 0,
-                        ErrorEvent: 0,
-                        RouteMinute: 0,
-                        RouteHour: 0,
-                        RouteDay: 0,
-                    });
-                    expect((await send(key)).status).toBe(401);
-                },
-            );
-
-            expect(response.status).toBe(204);
+            expect(response.status).toBe(409);
+            expect(await rowsOf(projectId)).toEqual(before);
+            expect((await send(key)).status).toBe(202);
         });
 
         it("refuses what was on its way in when the project went away", async () => {

@@ -2,7 +2,9 @@ import { hash, verify } from "@node-rs/argon2";
 
 import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
+import type { Prisma } from "../generated/prisma/client.ts";
 import { throwIfNotFound } from "./helpers.ts";
+import { clearOrganizations } from "./projects.ts";
 import { inSerializableTransaction } from "./transactions.ts";
 
 export type UserProfile = {
@@ -75,34 +77,45 @@ export async function changePassword(userId: string, input: ChangePasswordInput)
     ]);
 }
 
-export async function deleteUser(userId: string): Promise<void> {
-    await inSerializableTransaction(async (tx) => {
-        const onlyAdminOf = await tx.organization.findMany({
-            where: {
-                memberships: {
-                    some: { userId, role: "ADMIN" },
-                    none: { userId: { not: userId }, role: "ADMIN" },
-                },
+async function organizationsLeftBy(
+    tx: Prisma.TransactionClient,
+    userId: string,
+): Promise<string[]> {
+    const onlyAdminOf = await tx.organization.findMany({
+        where: {
+            memberships: {
+                some: { userId, role: "ADMIN" },
+                none: { userId: { not: userId }, role: "ADMIN" },
             },
-            select: { id: true },
-        });
-        const orgIds = onlyAdminOf.map((organization) => organization.id);
+        },
+        select: { id: true },
+    });
+    const orgIds = onlyAdminOf.map((organization) => organization.id);
+    const otherMember = await tx.membership.findFirst({
+        where: { organizationId: { in: orgIds }, userId: { not: userId } },
+        select: { organizationId: true },
+    });
 
-        if (orgIds.length > 0) {
-            const otherMember = await tx.membership.findFirst({
-                where: { organizationId: { in: orgIds }, userId: { not: userId } },
-                select: { organizationId: true },
-            });
+    if (otherMember !== null) {
+        throw new HttpError(409, "Hand over or delete the organizations you administer first");
+    }
 
-            if (otherMember !== null) {
-                throw new HttpError(
-                    409,
-                    "Hand over or delete the organizations you administer first",
-                );
-            }
+    return orgIds;
+}
 
-            await tx.organization.deleteMany({ where: { id: { in: orgIds } } });
-        }
+export async function deleteUser(userId: string): Promise<void> {
+    const orgIds = await inSerializableTransaction(async (tx) => {
+        const leaving = await organizationsLeftBy(tx, userId);
+        // nobody may join while the data goes
+        await tx.invite.deleteMany({ where: { organizationId: { in: leaving } } });
+
+        return leaving;
+    });
+    await clearOrganizations(orgIds);
+
+    await inSerializableTransaction(async (tx) => {
+        const leaving = await organizationsLeftBy(tx, userId);
+        await tx.organization.deleteMany({ where: { id: { in: leaving } } });
 
         try {
             await tx.user.delete({ where: { id: userId } });
