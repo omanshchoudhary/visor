@@ -407,6 +407,19 @@ describe("organization routes", () => {
         expect(await prisma.membership.count()).toBe(0);
     });
 
+    it("returns 401 when the account was deleted but its access token hasn't expired", async () => {
+        const { token } = await signUp("gone@example.com");
+        await request(app).delete("/api/users/me").set("Authorization", `Bearer ${token}`);
+
+        const response = await request(app)
+            .post("/api/orgs")
+            .set("Authorization", `Bearer ${token}`)
+            .send({ name: "Acme" });
+
+        expect(response.status).toBe(401);
+        expect(await prisma.organization.count()).toBe(0);
+    });
+
     it("returns 401 without an access token", async () => {
         const response = await request(app).get("/api/orgs");
 

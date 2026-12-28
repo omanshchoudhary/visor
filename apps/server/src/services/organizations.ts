@@ -4,7 +4,7 @@ import type { Role } from "../generated/prisma/client.ts";
 import { canSendMail, config } from "../config.ts";
 import { logger } from "../logger.ts";
 import { requireMembership } from "./access.ts";
-import { normalizeEmail, throwIfNotFound } from "./helpers.ts";
+import { isPrismaError, normalizeEmail, throwIfNotFound } from "./helpers.ts";
 import { sendMail } from "./mailer.ts";
 import { inviteRateLimiter } from "./rate-limit.ts";
 import { hashToken, randomToken } from "./tokens.ts";
@@ -62,17 +62,23 @@ export async function createOrganization(
     actorUserId: string,
     input: CreateOrganizationInput,
 ): Promise<OrganizationSummary> {
-    const organization = await prisma.organization.create({
-        data: {
-            name: input.name,
-            memberships: {
-                create: { userId: actorUserId, role: "ADMIN" },
+    try {
+        const organization = await prisma.organization.create({
+            data: {
+                name: input.name,
+                memberships: {
+                    create: { userId: actorUserId, role: "ADMIN" },
+                },
             },
-        },
-        select: { id: true, name: true, createdAt: true },
-    });
+            select: { id: true, name: true, createdAt: true },
+        });
 
-    return { ...organization, role: "ADMIN" };
+        return { ...organization, role: "ADMIN" };
+    } catch (error) {
+        // the account was deleted, but its access token hasn't run out
+        if (isPrismaError(error, "P2003")) throw new HttpError(401, "Invalid request!");
+        throw error;
+    }
 }
 
 export async function listOrganizations(actorUserId: string): Promise<OrganizationSummary[]> {
