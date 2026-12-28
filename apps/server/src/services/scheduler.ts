@@ -105,7 +105,7 @@ export function createPeriodicJob(options: PeriodicJobOptions): Scheduler {
     function start(): void {
         timer ??= setInterval(() => {
             tick().catch((error: unknown) => {
-                logger.error({ error }, options.errorMessage);
+                logger.error({ err: error }, options.errorMessage);
             });
         }, options.intervalMs);
     }
@@ -197,7 +197,7 @@ export function createScheduler(options: SchedulerOptions): Scheduler {
             ]);
 
             await options.afterRoll?.(now).catch((error: unknown) => {
-                logger.error({ error }, "alert check failed");
+                logger.error({ err: error }, "alert check failed");
             });
 
             if (rolled.status === "rejected") throw rolled.reason;

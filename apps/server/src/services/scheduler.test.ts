@@ -206,7 +206,11 @@ describe("createScheduler", () => {
 
         expect(rolled).toHaveBeenCalledTimes(2);
         expect(logged).toHaveBeenCalledTimes(1);
-        expect(logged.mock.calls[0]?.[1]).toBe("rollup tick failed");
+        // pino only prints an error under this name
+        expect(logged.mock.calls[0]).toEqual([
+            { err: new Error("database is down") },
+            "rollup tick failed",
+        ]);
     });
 
     it("hands a failure to the caller that asked for the tick", async () => {
