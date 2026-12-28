@@ -156,6 +156,21 @@ describe("project routes", () => {
         expect(deleted.status).toBe(403);
     });
 
+    it("rejects renaming a project to a name that is taken", async () => {
+        const owner = await signUp("owner@example.com");
+        const organizationId = await createOrganization(owner, "Acme");
+        await createProject(owner, organizationId, "checkout-api");
+        const projectId = await createProject(owner, organizationId, "orders-api");
+
+        const response = await request(app)
+            .patch(`/api/orgs/${organizationId}/projects/${projectId}`)
+            .set("Authorization", `Bearer ${owner.token}`)
+            .send({ name: "checkout-api" });
+
+        expect(response.status).toBe(409);
+        expect(response.body).toEqual({ error: "Project name already taken" });
+    });
+
     it("lets an admin delete a project", async () => {
         const owner = await signUp("owner@example.com");
         const organizationId = await createOrganization(owner, "Acme");

@@ -2,7 +2,7 @@ import { prisma } from "../db.ts";
 import { HttpError } from "../errors.ts";
 import { requireMembership } from "./access.ts";
 import { DEFAULT_RULES } from "./alert-state.ts";
-import { throwIfConflict, throwIfNotFound } from "./helpers.ts";
+import { isPrismaError, throwIfConflict, throwIfNotFound } from "./helpers.ts";
 
 export type ProjectSummary = {
     id: string;
@@ -134,8 +134,8 @@ export async function updateProject(
             select: projectFields,
         });
     } catch (error) {
+        if (isPrismaError(error, "P2002")) asTakenName(error);
         throwIfNotFound(error, "Project not found");
-        asTakenName(error);
     }
 }
 
