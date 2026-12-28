@@ -18,10 +18,12 @@ const MAX_MESSAGE_LENGTH = 2000;
 const MAX_STACK_LENGTH = 32_000;
 
 const storable = (maxLength: number) => (value: string) => storableText(value, maxLength);
+// app.get("") has an empty path
+const storableRoute = (value: string) => storableText(value || "/", MAX_ROUTE_LENGTH);
 
 const eventSchema = z.object({
     id: z.uuid(),
-    route: z.string().min(1).transform(storable(MAX_ROUTE_LENGTH)),
+    route: z.string().transform(storableRoute),
     method: z.string().min(1).transform(storable(MAX_METHOD_LENGTH)),
     statusCode: z.number().int().min(100).max(999),
     // a request open for over 35 minutes (sse, long polls) would overflow the column; cap it, don't drop the batch
@@ -37,7 +39,7 @@ const MAX_ERRORS = 100;
 
 const errorSchema = z.object({
     id: z.uuid(),
-    route: z.string().min(1).max(MAX_ROUTE_LENGTH).transform(storable(MAX_ROUTE_LENGTH)),
+    route: z.string().max(MAX_ROUTE_LENGTH).transform(storableRoute),
     method: z.string().min(1).max(MAX_METHOD_LENGTH).transform(storable(MAX_METHOD_LENGTH)),
     type: z.string().min(1).max(MAX_TYPE_LENGTH).transform(storable(MAX_TYPE_LENGTH)),
     message: z.string().max(MAX_MESSAGE_LENGTH).transform(storable(MAX_MESSAGE_LENGTH)),

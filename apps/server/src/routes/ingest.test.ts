@@ -192,6 +192,23 @@ describe("POST /api/ingest", () => {
         expect(stored.startedAt.getTime()).toBe(startedAt);
     });
 
+    it("counts an empty route as the root instead of dropping the batch", async () => {
+        const { key } = await setUpProject();
+
+        const response = await send(
+            key,
+            [event({ route: "" }), event()],
+            EVENT_CONTRACT_VERSION,
+            Date.now(),
+            [errorEvent({ route: "" })],
+        );
+
+        expect(response.status).toBe(202);
+        expect(await prisma.event.count({ where: { route: "/" } })).toBe(1);
+        expect(await prisma.event.count()).toBe(2);
+        expect(await prisma.errorEvent.count({ where: { route: "/" } })).toBe(1);
+    });
+
     it("takes any status code express can answer with", async () => {
         const { key } = await setUpProject();
 
