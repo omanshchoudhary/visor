@@ -329,7 +329,12 @@ export function LatencyChart({ points, range, deploys = [] }: ChartProps) {
                 <LineChart data={data} margin={MARGIN}>
                     {axes(points, range, formatMs, 10, empty)}
                     {deployLines(marks)}
-                    <Tooltip content={content} cursor={cursor} isAnimationActive={false} />
+                    <Tooltip
+                        content={content}
+                        cursor={cursor}
+                        filterNull={false}
+                        isAnimationActive={false}
+                    />
                     {LATENCY.map((series) => (
                         <Line
                             key={series.name}
