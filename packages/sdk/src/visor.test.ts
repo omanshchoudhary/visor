@@ -491,6 +491,25 @@ describe("visor on shutdown", () => {
         expect(kill).not.toHaveBeenCalled();
     });
 
+    it("waits for every visor in the process before it exits", async () => {
+        const target = await receiver();
+        let sentAtExit: number | undefined;
+        vi.spyOn(process, "kill").mockImplementation(() => {
+            sentAtExit ??= target.batches.flat().length;
+            return true;
+        });
+        const idle = { url: target.url, key: "visor_ingest_abc", flushIntervalMs: 60_000 };
+        visor(idle);
+        await queued(target);
+        visor(idle);
+
+        process.emit("SIGTERM", "SIGTERM");
+
+        await vi.waitFor(() => {
+            expect(sentAtExit).toBe(1);
+        });
+    });
+
     it("reports no deploy after the signal when the host is still finishing", async () => {
         vi.useFakeTimers({ toFake: ["setTimeout"] });
         const reported = vi.fn();

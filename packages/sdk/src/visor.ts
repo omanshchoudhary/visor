@@ -29,6 +29,9 @@ const ERROR_CAPACITY = 100;
 const ERROR_BATCH_SIZE = 10;
 const ERROR_MAX_BATCH_SIZE = 100;
 
+// a host can run several visors, and the last one to hear the signal ends the process for all
+const flushing = new Set<Promise<void>>();
+
 export type Visor = RequestHandler & {
     close: () => Promise<void>;
     errorHandler: () => ErrorRequestHandler;
@@ -102,13 +105,15 @@ export function visor(options: VisorOptions): Visor {
         // our listener replaced node's default exit, so exit ourselves unless the host handles it
         const hostHandles = process.listenerCount(signal) > 0;
 
-        void Promise.race([
+        const flushed = Promise.race([
             // a host that handles it still has requests to finish
             hostHandles ? sendWaiting() : closeQueues(),
-            new Promise((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS).unref()),
-        ]).finally(() => {
-            if (!hostHandles) process.kill(process.pid, signal);
-        });
+            new Promise<void>((resolve) => setTimeout(resolve, SHUTDOWN_TIMEOUT_MS).unref()),
+        ]).finally(() => flushing.delete(flushed));
+        flushing.add(flushed);
+
+        if (hostHandles) return;
+        void Promise.all(flushing).finally(() => process.kill(process.pid, signal));
     }
 
     function stopListening(): void {
