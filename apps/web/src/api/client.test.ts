@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, api, getAccessToken, onSessionEnded, setAccessToken } from "./client.ts";
+import {
+    ApiError,
+    api,
+    endSession,
+    getAccessToken,
+    onSessionEnded,
+    setAccessToken,
+} from "./client.ts";
 
 type Reply = { status: number; body?: unknown };
 
@@ -110,6 +117,18 @@ describe("api client", () => {
         stop();
         await expect(api.get("/orgs")).rejects.toThrow(ApiError);
         expect(ended).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops the token and tells when the session is ended on purpose", () => {
+        const ended = vi.fn();
+        const stop = onSessionEnded(ended);
+        setAccessToken("token-1");
+
+        endSession();
+
+        expect(getAccessToken()).toBeUndefined();
+        expect(ended).toHaveBeenCalledTimes(1);
+        stop();
     });
 
     it("doesn't end a session that started while the old one was refused", async () => {

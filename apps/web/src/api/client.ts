@@ -34,6 +34,11 @@ export function onSessionEnded(listener: () => void): () => void {
     };
 }
 
+export function endSession(): void {
+    setAccessToken(undefined);
+    sessionEnded?.();
+}
+
 // builds and fires a single raw HTTP call with auth headers attached.
 function request(method: Method, path: string, body?: unknown): Promise<Response> {
     return fetch(`${BASE}${path}`, {
@@ -53,8 +58,7 @@ async function refreshAccessToken(): Promise<boolean> {
 
         if (response.status === 401) {
             if (tokenVersion === version) {
-                accessToken = undefined;
-                sessionEnded?.();
+                endSession();
             }
             return false;
         }

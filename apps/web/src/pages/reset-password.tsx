@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 
 import { Wordmark } from "@visorhq/ui";
 
-import { api } from "../api/client.ts";
+import { api, endSession } from "../api/client.ts";
 import { FIELD_CLASS, errorMessage } from "../components/ui.ts";
 
 export function ResetPassword() {
@@ -27,6 +27,8 @@ export function ResetPassword() {
 
         try {
             await api.post("/auth/reset-password", { token, password });
+            // the server just signed out every device
+            endSession();
             await navigate("/login", { replace: true, state: { reset: true } });
         } catch (caught) {
             setError(errorMessage(caught));
